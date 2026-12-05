@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RX-8 (SE3P) 専用 CANマルチメーター 取扱説明書</title>
+  <style>
+    :root {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --ink: #18202c;
+      --muted: #556274;
+      --border: #dce2ea;
+      --accent: #0f62fe;
+      --accent-soft: #eef4ff;
+      --warn-bg: #fff8e6;
+      --warn-border: #f0b429;
+      --warn-ink: #7a4b00;
+      --danger-bg: #fff1f2;
+      --danger-border: #e11d48;
+      --danger-ink: #881337;
+      --ok-bg: #ecfdf5;
+      --ok-border: #10b981;
+      --ok-ink: #065f46;
+      --dark-panel: #0f172a;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+      line-height: 1.7;
+      font-size: 15px;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    /* ヘッダー・表紙カード */
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #0f3a6d 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 28px 30px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      margin-bottom: 20px;
+      position: relative;
+    }
+
+    .hero-badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #bae6fd;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      line-height: 1.35;
+      letter-spacing: 0.02em;
+    }
+
+    .hero p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 14.5px;
+    }
+
+    .hero-actions {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn-print {
+      appearance: none;
+      border: none;
+      background: #38bdf8;
+      color: #082f49;
+      font-weight: 700;
+      font-size: 13.5px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s ease;
+    }
+
+    .btn-print:hover {
+      background: #7dd3fc;
+    }
+
+    .hero-note {
+      font-size: 12.5px;
+      color: #94a3b8;
+    }
+
+    /* 目次バー */
+    .toc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .toc-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .toc-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .toc-list a {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .toc-list a:hover {
+      text-decoration: underline;
+    }
+
+    /* セクションカード */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 26px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      break-inside: avoid-page;
+    }
+
+    .sec-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--accent-soft);
+    }
+
+    .sec-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+
+    .sec-header h2 {
+      margin: 0;
+      font-size: 19px;
+      color: var(--ink);
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 16px;
+      color: #1e293b;
+      border-left: 4px solid var(--accent);
+      padding-left: 10px;
+    }
+
+    p {
+      margin: 0 0 12px;
+    }
+
+    ul, ol {
+      margin: 8px 0 14px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 12px 0;
+    }
+
+    .box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      background: #fafbfd;
+    }
+
+    .box-title {
+      font-weight: 700;
+      font-size: 14.5px;
+      margin-bottom: 8px;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tag {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .tag-gray {
+      background: #e2e8f0;
+      color: #334155;
+    }
+
+    /* コールアウト */
+    .callout {
+      border-radius: 10px;
+      padding: 13px 16px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14px;
+    }
+
+    .callout strong.callout-head {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14.5px;
+    }
+
+    .callout-info {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #0c3b8c;
+    }
+
+    .callout-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-ink);
+    }
+
+    .callout-danger {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger-ink);
+    }
+
+    .callout-ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-ink);
+    }
+
+    /* ステップ */
+    .step-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      background: #ffffff;
+    }
+
+    .step-badge {
+      display: inline-block;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+
+    .step-title {
+      font-size: 16.5px;
+      font-weight: 700;
+      margin: 0 0 8px;
+    }
+
+    /* 図解（SVG・モックアップ） */
+    .diagram-wrap {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 14px 0;
+      text-align: center;
+    }
+
+    .diagram-caption {
+      font-size: 12.5px;
+      color: #94a3b8;
+      margin-top: 8px;
+    }
+
+    /* テーブル */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f1f5f9;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    code.kbd {
+      background: #eef2f7;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-family: "Consolas", "Meiryo", monospace;
+      font-size: 13px;
+      color: #0f172a;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    /* 画面モードカード */
+    .mode-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+      margin-bottom: 10px;
+      background: #fafbfd;
+    }
+
+    .mode-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .mode-name {
+      font-weight: 700;
+      font-size: 15px;
+      color: #0f172a;
+    }
+
+    /* ドックバー模擬表示 */
+    .dock-demo {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      background: #0b1120;
+      padding: 12px;
+      border-radius: 10px;
+      margin: 12px 0;
+      border: 2px solid #334155;
+    }
+
+    .dock-btn {
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 8px 6px;
+      text-align: center;
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .dock-btn span {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: #94a3b8;
+      margin-top: 3px;
+    }
+
+    .dock-btn.active {
+      border-color: #38bdf8;
+      color: #38bdf8;
+    }
+
+    /* Q&A */
+    .qa-item {
+      border-bottom: 1px dashed var(--border);
+      padding: 12px 0;
+    }
+
+    .qa-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .qa-q {
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+
+    .qa-a {
+      color: #334155;
+      font-size: 14px;
+      padding-left: 16px;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      margin-top: 24px;
+    }
+
+    /* モバイル調整 */
+    @media (max-width: 680px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .dock-demo {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .card {
+        padding: 18px 16px;
+      }
+      .hero {
+        padding: 22px 18px;
+      }
+      .hero h1 {
+        font-size: 21px;
+      }
+    }
+
+    /* 印刷・PDF出力用スタイル */
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+        font-size: 11.5pt;
+      }
+      .container {
+        max-width: 100%;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .hero {
+        background: #0f172a !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        box-shadow: none;
+        margin-bottom: 14px;
+      }
+      .card {
+        box-shadow: none;
+        border: 1px solid #cbd5e1;
+        margin-bottom: 12px;
+        page-break-inside: avoid;
+      }
+      .callout, .sec-num, .step-badge, .dock-demo, .diagram-wrap, th {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- タイトル -->
+    <header class="hero">
+      <div class="hero-badge">MAZDA RX-8 (SE3P) 専用品</div>
+      <h1>RX-8 CANマルチメーター 取扱説明書</h1>
+      <p>OBD-IIコネクターに差し込み、USB電源をつなぐだけで使える専用マルチメーターの設置・操作ガイド</p>
+      <div class="hero-actions no-print">
+        <button class="btn-print" onclick="window.print()">印刷する / PDFとして保存する</button>
+        <span class="hero-note">※ブラウザのメニューや「Ctrl + P」からもPDF保存・印刷ができます。</span>
+      </div>
+    </header>
+
+    <!-- 目次 -->
+    <nav class="toc no-print" aria-label="目次">
+      <div class="toc-title">目次（クリックで移動）</div>
+      <ul class="toc-list">
+        <li><a href="#sec1">1. はじめに・準備するもの</a></li>
+        <li><a href="#sec2">2. 取り付け手順</a></li>
+        <li><a href="#sec3">3. 起動と動作確認</a></li>
+        <li><a href="#sec4">4. 画面の見方と操作</a></li>
+        <li><a href="#sec5">5. シフトランプと警告表示</a></li>
+        <li><a href="#sec6">6. 表示項目の補足</a></li>
+        <li><a href="#sec7">7. 困ったときは・ご注意</a></li>
+      </ul>
+    </nav>
+
+    <!-- 1. はじめに・ご用意いただくもの -->
+    <section class="card" id="sec1">
+      <div class="sec-header">
+        <span class="sec-num">1</span>
+        <h2>はじめに・ご用意いただくもの</h2>
+      </div>
+      <p>
+        本製品は <strong>マツダ RX-8（SE3P / 中期 ATベース 6MT換装仕様対応）</strong> 向けに調整された、4.3インチ・タッチパネル式CANマルチメーターです。<br>
+        <strong>本体とOBD-IIケーブルはあらかじめ配線済み</strong>ですので、難しい配線の加工は不要です。
+      </p>
+
+      <div class="grid-2">
+        <div class="box">
+          <div class="box-title">お送りするセット内容 <span class="tag">同梱品</span></div>
+          <ul>
+            <li>CANマルチメーター本体（4.3インチ タッチ液晶）</li>
+            <li>OBD-II接続ケーブル（本体背面の緑色端子に配線済み）</li>
+          </ul>
+          <p style="font-size:13px; color:var(--muted); margin:0;">
+            ※ソフトウェア設定・実車通信設定は書き込み済みです。
+          </p>
+        </div>
+
+        <div class="box">
+          <div class="box-title">お客様でご用意いただくもの <span class="tag tag-gray">別途ご用意</span></div>
+          <ul>
+            <li><strong>シガーソケット用USB充電器</strong>（<strong>5V / 2.0A以上</strong> 対応のもの）</li>
+            <li><strong>USB Type-C ケーブル</strong>（電源供給用）</li>
+            <li>固定用の両面テープや車載スタンド等</li>
+            <li>（任意）<strong>microSDカード</strong>（FAT32形式 / 32GB以下：走行ログ保存用）</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout callout-warn">
+        <strong class="callout-head">重要：USB充電器の出力（2.0A以上）について</strong>
+        4.3インチ液晶を安定動作させるため、必ず <strong>5V / 2.0A（アンペア）以上</strong> 出力できるシガーソケットUSB充電器をご使用ください。
+        1.0A以下の古いアダプターでは電力不足となり、画面が暗くなったり起動・再起動を繰り返す原因になります。
+      </div>
+
+      <div class="callout callout-ok">
+        <strong class="callout-head">バッテリー上がりの心配はありません</strong>
+        OBD-IIコネクターからは車両の通信信号のみを取得しており、OBD-IIの常時電源はあえて使用していません。<br>
+        電源はシガーソケット（車のキー連動電源）から取るため、<strong>車のキーをOFFにすれば自動で電源が切れ、駐車中に車のバッテリーが上がることはありません。</strong>
+      </div>
+    </section>
+
+    <!-- 2. 取り付け手順 -->
+    <section class="card" id="sec2">
+      <div class="sec-header">
+        <span class="sec-num">2</span>
+        <h2>取り付け手順（工具不要・2ステップ）</h2>
+      </div>
+      <p>作業を始める前に、<strong>車のエンジンを停止し、キーを完全にOFF（抜いた状態）</strong>にしてください。</p>
+
+      <div class="step-card">
+        <span class="step-badge">STEP 1</span>
+        <div class="step-title">運転席足元の「OBD-IIポート」にコネクターを差し込む</div>
+        <p>
+          RX-8の運転席足元（ハンドル下の右側付近、アクセルペダル上側のダッシュボード下部）にある、台形の16ピン端子（OBD-IIポート）を探してください。
+          本体から伸びているOBD-IIコネクターの向きを合わせて、<strong>奥まで「カチッ」と止まるまでしっかり差し込みます</strong>（台形のため逆向きには入りません）。
+        </p>
+
+        <div class="diagram-wrap">
+          <svg viewBox="0 0 680 185" width="100%" style="max-width:640px; height:auto;" role="img" aria-label="取り付け接続イメージ図">
+            <!-- 車両OBD -->
+            <rect x="20" y="35" width="165" height="95" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+            <text x="102" y="65" fill="#38bdf8" font-size="13" font-weight="bold" text-anchor="middle">車の OBD-II ポート</text>
+            <text x="102" y="86" fill="#cbd5e1" font-size="11.5" text-anchor="middle">運転席足元（ハンドル右下）</text>
+            <!-- 台形コネクタ表現 -->
+            <polygon points="62,98 142,98 134,118 70,118" fill="#0f172a" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="102" y="112" fill="#94a3b8" font-size="10" text-anchor="middle">16ピン台形端子</text>
+
+            <!-- 矢印 OBD -> 本体 -->
+            <line x1="185" y1="82" x2="255" y2="82" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6,4"/>
+            <polygon points="255,76 268,82 255,88" fill="#38bdf8"/>
+            <text x="226" y="70" fill="#bae6fd" font-size="11" font-weight="bold" text-anchor="middle">配線済みケーブル</text>
+
+            <!-- メーター本体 -->
+            <rect x="270" y="22" width="170" height="122" rx="12" fill="#1e293b" stroke="#f8fafc" stroke-width="2"/>
+            <rect x="282" y="34" width="146" height="82" rx="4" fill="#020617" stroke="#334155" stroke-width="1"/>
+            <text x="355" y="68" fill="#38bdf8" font-size="13" font-weight="bold" text-anchor="middle">CANマルチメーター</text>
+            <text x="355" y="88" fill="#94a3b8" font-size="11" text-anchor="middle">4.3インチ タッチ画面</text>
+            <text x="355" y="133" fill="#cbd5e1" font-size="11" text-anchor="middle">「USB」ポート側へ給電</text>
+
+            <!-- 矢印 USB -> 本体 -->
+            <line x1="510" y1="82" x2="452" y2="82" stroke="#10b981" stroke-width="3"/>
+            <polygon points="452,76 440,82 452,88" fill="#10b981"/>
+            <text x="476" y="70" fill="#a7f3d0" font-size="11" font-weight="bold" text-anchor="middle">Type-C</text>
+
+            <!-- シガーUSB -->
+            <rect x="512" y="35" width="148" height="95" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="2"/>
+            <text x="586" y="65" fill="#10b981" font-size="13" font-weight="bold" text-anchor="middle">シガーソケットUSB</text>
+            <text x="586" y="88" fill="#f8fafc" font-size="12" font-weight="bold" text-anchor="middle">5V / 2.0A 以上</text>
+            <text x="586" y="109" fill="#cbd5e1" font-size="11" text-anchor="middle">キー連動で自動ON/OFF</text>
+
+            <!-- 注意注釈 -->
+            <text x="340" y="168" fill="#fbbf24" font-size="11.5" text-anchor="middle">※ペダル操作やハンドルに配線が絡まないよう、余裕を持って固定してください。</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <span class="step-badge">STEP 2</span>
+        <div class="step-title">USB電源ケーブルを「USB」側ポートに接続する</div>
+        <ol>
+          <li>車のシガーソケットにUSB充電器（5V / 2.0A以上）を差し込みます。</li>
+          <li>USB Type-Cケーブルを、メーター本体の <strong>「USB」と書かれたType-Cポート</strong> に接続します。<br>
+              <span style="font-size:13.5px; color:var(--muted);">※本体に「UART」と「USB」の2つの差込口がありますが、普段使いは <strong>「USB」側</strong> をご使用ください。</span></li>
+          <li>メーター本体を、見やすく運転操作・視界・エアバッグ展開を妨げないダッシュボード上の位置に固定し、配線がペダルに垂れ下がらないようにまとめます。</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 3. 起動と動作確認 -->
+    <section class="card" id="sec3">
+      <div class="sec-header">
+        <span class="sec-num">3</span>
+        <h2>起動と動作確認</h2>
+      </div>
+      <ol>
+        <li>車のキーを <strong>ACC</strong> または <strong>ON</strong> にすると、USBから電源が入り自動で起動します。</li>
+        <li>起動画面（約1.8秒のオープニング演出）のあと、メーター画面が表示されます。</li>
+        <li>
+          <strong>まだエンジンやイグニッションがOFFのとき</strong>は、画面下部に <code class="kbd">[DEMO]</code> と表示され、デモンストレーション用の数値が動きます（故障ではありません）。
+        </li>
+        <li>
+          車のキーを <strong>イグニッションON（メーター類が点灯する位置）</strong> にするか <strong>エンジンを始動</strong> すると、自動的に車からの信号を認識して <code class="kbd">[OBD2 ACTIVE]</code> になり、実車の数値（回転数・水温など）がリアルタイムで表示されます。
+        </li>
+      </ol>
+
+      <div class="callout callout-info">
+        <strong class="callout-head">動作確認のポイント</strong>
+        アクセルを軽く踏んでエンジン回転数（RPM）が反応すれば正常に接続できています。
+        キーをOFFにすると電源が切れ、次回キーをONにすればまた自動で立ち上がります。
+      </div>
+    </section>
+
+    <!-- 4. 画面の見方と操作方法 -->
+    <section class="card" id="sec4">
+      <div class="sec-header">
+        <span class="sec-num">4</span>
+        <h2>画面の見方と操作方法（全5画面・タッチ操作）</h2>
+      </div>
+      <p>液晶画面を直接指でタッチして操作できます。画面の一番下には常に4つの操作ボタンが並んでいます。</p>
+
+      <h3>下部メニューボタン（全画面共通）</h3>
+      <div class="dock-demo" role="img" aria-label="画面下部の操作ボタン配置">
+        <div class="dock-btn active">[1: STREET 1]<span>① 画面切替</span></div>
+        <div class="dock-btn">PEAK RESET<span>② ピーク値リセット</span></div>
+        <div class="dock-btn">PLAYBACK<span>③ 走行ログ再生</span></div>
+        <div class="dock-btn">SD LOG: REC<span>④ 走行ログ記録</span></div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:26%;">ボタン名</th>
+            <th>機能と使い方</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>① 画面切替ボタン</strong><br><code class="kbd">[1: STREET 1]</code> 等</td>
+            <td>タップするたびに <strong>1 → 2 → 3 → 4 → 5</strong> の5つの表示モードを順番に切り替えます。</td>
+          </tr>
+          <tr>
+            <td><strong>② PEAK RESET</strong></td>
+            <td>現在記録されている最高値（ピークホールド：最高回転数・最高水温・最高速度など）をゼロにリセットします。</td>
+          </tr>
+          <tr>
+            <td><strong>③ PLAYBACK</strong></td>
+            <td>microSDカードに保存した最新の走行ログを画面上で再生します（再生中は <code class="kbd">PLAYING</code> 表示。もう一度タップで停止）。</td>
+          </tr>
+          <tr>
+            <td><strong>④ SD LOG: REC</strong></td>
+            <td>走行データの録画（CSV保存）を開始／停止します。microSDカードが入っていないときは薄暗く表示され押せません。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>5つの表示画面</h3>
+
+      <div class="mode-item">
+        <div class="mode-head">
+          <span class="mode-name">[1: STREET 1] 標準・ストリートメーター</span>
+          <span class="tag">普段使いにおすすめ</span>
+        </div>
+        <p style="margin-bottom:6px;">
+          上部に大きな弧状のタコメーター（0〜9 x1000 RPM、7,500rpmにレッドライン印）とシフトランプLEDを備え、スピード・ギア位置・水温（WATER T.）・インマニ圧（IN-MF.P.）をバランスよく見やすく表示します。
+        </p>
+        <p style="margin:0; font-size:13.5px; color:var(--accent);">
+          <strong>カスタマイズ：</strong> 画面下部の横長バー（初期値：油温 <code class="kbd">OIL T.</code>）をタップすると、表示する項目を変更できます。
+        </p>
+      </div>
+
+      <div class="mode-item">
+        <div class="mode-head">
+          <span class="mode-name">[2: STREET 2] 情報一覧・マルチデータ画面</span>
+          <span class="tag">数値一覧</span>
+        </div>
+        <p style="margin-bottom:6px;">
+          3列のパネルに数値をぎっしり一覧表示します。水温・インマニ圧・油温・ギア・車速に加え、5つのカスタム枠でエンジン状態をひと目で把握できます。
+        </p>
+        <p style="margin:0; font-size:13.5px; color:var(--accent);">
+          <strong>カスタマイズ：</strong> 右側・下部の5つのカスタム枠（初期値：回転数、吸気温、バッテリー電圧、アクセル開度、点火時期）は、それぞれタップして別項目へ変更できます。
+        </p>
+      </div>
+
+      <div class="mode-item">
+        <div class="mode-head">
+          <span class="mode-name">[3: SPORT] スポーツ6連グラフモニター</span>
+          <span class="tag">グラフ＆ピーク記録</span>
+        </div>
+        <p style="margin-bottom:6px;">
+          6枚のカード（2行×3列）に、大きな数字・バーグラフ・動きの推移がわかる折れ線グラフ・ピーク値（<code class="kbd">PK:</code>）を同時表示します。初期状態は「回転数・インマニ圧・アクセル開度・ブレーキ・水温・油温」です。
+        </p>
+        <p style="margin:0; font-size:13.5px; color:var(--accent);">
+          <strong>カスタマイズ：</strong> 6枚のカードは、どれをタップしても16種類の計測項目から好きなものへ変更できます。
+        </p>
+      </div>
+
+      <div class="mode-item">
+        <div class="mode-head">
+          <span class="mode-name">[4: ANALOG] 3連アナログ丸型メーター</span>
+          <span class="tag">視認性重視の3連仕様</span>
+        </div>
+        <p style="margin-bottom:6px;">
+          針が動くクラシックな3連丸型メーターとデジタル数値、下部バー（アクセル・ブレーキ・水温・油温）を表示します。<br>
+          初期設定は、<strong>左：エンジン回転数（RPM） ／ 中央：エンジントルク（Nm） ／ 右：車速（km/h）</strong> です。
+        </p>
+        <p style="margin:0; font-size:13.5px; color:var(--accent);">
+          <strong>カスタマイズ：</strong> 3つの丸型メーターのどれかをタップすると、表示したい項目を自由に変更できます。
+        </p>
+      </div>
+
+      <div class="mode-item" style="margin-bottom:0;">
+        <div class="mode-head">
+          <span class="mode-name">[5: CAN] 通信モニター（診断用）</span>
+          <span class="tag tag-gray">接続確認</span>
+        </div>
+        <p style="margin:0;">
+          車と正常に通信できているか（<code class="kbd">[OBD2 ACTIVE]</code> / <code class="kbd">[DEMO]</code> / <code class="kbd">[PLAY]</code>）や、受信しているCANデータの種類・回数を確認できます。配線チェックやトラブルシュート時に開いてご確認ください。
+        </p>
+      </div>
+    </section>
+
+    <!-- 5. シフトランプと警告表示 -->
+    <section class="card" id="sec5">
+      <div class="sec-header">
+        <span class="sec-num">5</span>
+        <h2>シフトランプと警告表示（AT改6MT仕様）</h2>
+      </div>
+      <p>
+        AT用ECU（レブリミット約7,500rpm）に6速マニュアルを換装したRX-8に合わせて、シフトタイミングとエンジン保護の警告を設定しています。
+      </p>
+
+      <div class="grid-2">
+        <div class="box">
+          <div class="box-title">シフトランプ（LEDバー）</div>
+          <p style="font-size:13.5px; margin-bottom:6px;"><strong>■ 暖機後（水温 70°C 以上）</strong></p>
+          <ul style="font-size:13.5px; margin-bottom:10px;">
+            <li><strong>5,800 rpm〜：</strong> ランプ点灯開始</li>
+            <li><strong>6,800 rpm〜：</strong> 黄色（シフトアップ予告）</li>
+            <li><strong>7,200 rpm〜：</strong> 赤色点滅（シフトアップ目安）</li>
+          </ul>
+          <p style="font-size:13.5px; margin-bottom:6px;"><strong>■ 冷間時（水温 70°C 未満）</strong></p>
+          <ul style="font-size:13.5px; margin-bottom:0;">
+            <li><strong>4,800 rpm〜：</strong> 早めの点灯開始</li>
+            <li><strong>5,500 rpm〜：</strong> 赤色点滅 ＋ 警告バナー表示<br><span style="color:var(--muted);">（エンジン保護のため暖機前の高回転をお知らせします）</span></li>
+          </ul>
+        </div>
+
+        <div class="box">
+          <div class="box-title">温度警告（オーバーヒート注意）</div>
+          <table>
+            <thead>
+              <tr>
+                <th>項目</th>
+                <th>注意表示</th>
+                <th>危険警告（赤いバナー）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>水温</strong><br>(WATER)</td>
+                <td><strong>98°C</strong> 以上</td>
+                <td><strong>105°C</strong> 以上<br><span style="font-size:12px; color:var(--danger-ink);">COOLANT WARNING</span></td>
+              </tr>
+              <tr>
+                <td><strong>油温</strong><br>(OIL / 推定)</td>
+                <td><strong>115°C</strong> 以上</td>
+                <td><strong>125°C</strong> 以上<br><span style="font-size:12px; color:var(--danger-ink);">OIL TEMP WARNING</span></td>
+              </tr>
+              <tr>
+                <td><strong>吸気温</strong><br>(IAT)</td>
+                <td><strong>55°C</strong> 以上</td>
+                <td>—</td>
+              </tr>
+            </tbody>
+          </table>
+          <p style="font-size:12.5px; color:var(--muted); margin:0;">
+            ※赤い警告バナーが出た場合は、無理な走行を控え、安全な場所に停車してクーリングや点検を行ってください。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. 表示項目についての補足 -->
+    <section class="card" id="sec6">
+      <div class="sec-header">
+        <span class="sec-num">6</span>
+        <h2>表示項目についての補足（推定値・ギア判定など）</h2>
+      </div>
+      <ul>
+        <li>
+          <strong>「油温（OIL T.）」と「インマニ圧（IN-MF.P.）」は推定値です：</strong><br>
+          RX-8の純正コンピューターは標準状態で油温センサー信号やインマニ負圧（OBD-II標準信号）を出力していないため、回転数・負荷・アクセル開度・水温・車速などから計算した <strong>推定値</strong> を表示しています。厳密な機械式センサーの実測値ではなく、走行負荷や暖機状態の目安としてご活用ください。
+        </li>
+        <li>
+          <strong>ギア段数（1〜6速 / N / R）の表示について：</strong><br>
+          車速とエンジン回転数の比率から <strong>1速〜6速</strong> を自動判定しています（ファイナルギア比 4.300／4.444 の両方に対応）。停車中やクラッチを切っている間は「N」などになることがあります。また、リバース「R」表示はAT車両の信号を参照しているため、車両の仕様（AT用コンピューター配線が外されている場合など）によっては「R」が表示されない場合があります。
+        </li>
+        <li>
+          <strong>リアルタイム表示と定期更新項目の違い：</strong><br>
+          車速・回転数・アクセル開度・ブレーキ・ギア・ハンドル角などは車両から常に流れる信号を<strong>リアルタイム</strong>に表示します。水温・吸気温・点火時期・バッテリー電圧は車のコンピューターへ順番に問い合わせて<strong>約0.15秒ごと</strong>に更新します。
+        </li>
+        <li>
+          <strong>microSDカードへの走行データ保存（任意機能）：</strong><br>
+          <strong>FAT32形式でフォーマットされた 32GB以下</strong> のmicroSDカードを本体に差し込むと、1秒あたり20回の走行データ（CSVファイル：<code>rx8_telemetry_001.csv</code> 等）を記録できます。カードを抜くときは、先に画面下の <code class="kbd">SD LOG</code> をタップして記録を停止するか、電源を切ってから抜いてください。
+        </li>
+      </ul>
+    </section>
+
+    <!-- 7. 困ったときは（Q&A）＆安全上のご注意 -->
+    <section class="card" id="sec7">
+      <div class="sec-header">
+        <span class="sec-num">7</span>
+        <h2>困ったときは（Q&A）＆ 安全上のご注意</h2>
+      </div>
+
+      <h3>よくある質問（トラブルシューティング）</h3>
+      <div class="qa-item">
+        <div class="qa-q">Q. 画面が点かない、またはロゴが出たあとすぐ消えて再起動を繰り返す</div>
+        <div class="qa-a">
+          A. シガーソケットUSB充電器の出力不足がもっとも多い原因です。必ず <strong>5V / 2.0A以上</strong> 対応の充電器と、断線していないUSB Type-Cケーブルをご使用ください。また、本体側の差込口が「UART」ではなく <strong>「USB」側</strong> になっているかもご確認ください。
+        </div>
+      </div>
+
+      <div class="qa-item">
+        <div class="qa-q">Q. 画面は付くがずっと「[DEMO]」のままで、車の回転数などに変わらない</div>
+        <div class="qa-a">
+          A. キーが <strong>ACC位置</strong> のままだと車のコンピューターが起動していないため、[DEMO]のままになります。<strong>キーをON（イグニッションON）またはエンジン始動</strong> をして数秒お待ちください。それでも変わらない場合は、運転席足元のOBD-IIコネクターが奥までしっかり刺さっているか押し直してください。
+        </div>
+      </div>
+
+      <div class="qa-item">
+        <div class="qa-q">Q. タッチ操作の反応が鈍い・効かない</div>
+        <div class="qa-a">
+          A. 画面に汚れや水滴、保護フィルムの浮き、または強い圧迫がないか確認し、柔らかい布で拭いてください。直らない場合は一度USBケーブルを抜き、5秒ほど待ってから挿し直して再起動してください。
+        </div>
+      </div>
+
+      <div class="qa-item">
+        <div class="qa-q">Q. microSDカードを入れたのに「SD LOG」ボタンが押せない</div>
+        <div class="qa-a">
+          A. 対応しているのは <strong>32GB以下・FAT32形式</strong> のmicroSDカードです（64GB以上のカードやexFAT・NTFS形式は認識されません）。カードをパソコン等でFAT32にフォーマットしてから、電源OFFの状態で差し込んでください。
+        </div>
+      </div>
+
+      <h3>安全上のご注意（必ずお守りください）</h3>
+      <div class="callout callout-danger" style="margin-bottom:0;">
+        <strong class="callout-head">安全運転と車両保護のためのお願い</strong>
+        <ul style="margin:6px 0 0; padding-left:20px;">
+          <li><strong>走行中のタッチ操作および画面の凝視は大変危険ですので絶対におやめください。</strong>画面の切り替えや項目変更、ログ操作は必ず安全な場所に車を停めてから行ってください。</li>
+          <li>OBD-IIケーブルおよびUSBケーブルは、<strong>ブレーキ・アクセル・クラッチペダルやステアリング操作の邪魔にならないよう</strong>確実に固定してください。</li>
+          <li>本体は車載耐熱専用品ではないため、真夏の炎天下に長時間駐車する際はサンシェードを使用するなど、直射日光による異常な高温放置を避けてください。</li>
+          <li>エアバッグの展開位置や前方視界を妨げる場所には絶対に取り付けないでください。</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="footer">
+      RX-8 (SE3P) 専用 CANマルチメーター 取扱説明書
+    </footer>
+
+  </div>
+</body>
+</html>

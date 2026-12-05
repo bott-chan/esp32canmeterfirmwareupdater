@@ -1,0 +1,26 @@
+# PlatformIO & IDE
+.pio/
+.vscode/
+
+# Android / Gradle build outputs & local config
+.gradle/
+build/
+app/build/
+local.properties
+
+# Compiled binaries & build artifacts
+*.exe
+*.apk
+*.elf
+*.o
+*.a
+*.map
+*.bin
+
+# Keep Web Flasher release binaries tracked in docs/
+!docs/firmware/*.bin
+!docs/firmware/common/*.bin
+
+# OS metadata
+.DS_Store
+Thumbs.db

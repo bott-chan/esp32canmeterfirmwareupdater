@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 CAN Meter Web Flasher</title>
+  <script
+    type="module"
+    src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"
+  ></script>
+  <style>
+    :root {
+      --bg: #07090d;
+      --bg-panel: #10141c;
+      --bg-card: #141923;
+      --bg-card-hover: #1a2130;
+      --border: #252e3f;
+      --border-active: #00d2ff;
+      --text: #eef3f9;
+      --text-muted: #93a1b8;
+      --accent: #00d2ff;
+      --accent-soft: rgba(0, 210, 255, 0.14);
+      --danger: #ff3b4e;
+      --warn: #ffb020;
+      --ok: #22d68a;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      background:
+        radial-gradient(circle at 18% 0%, rgba(0, 210, 255, 0.11), transparent 42%),
+        radial-gradient(circle at 85% 12%, rgba(255, 59, 78, 0.08), transparent 36%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+      padding: 28px 16px 56px;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px 24px;
+      background: linear-gradient(145deg, #111620, #0c1017);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 22px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(0, 210, 255, 0.35);
+    }
+
+    .badge.hw {
+      background: rgba(255, 255, 255, 0.05);
+      color: #d6e0ee;
+      border-color: var(--border);
+    }
+
+    h1 {
+      font-size: clamp(22px, 3vw, 29px);
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .subtitle {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .lang-btn {
+      appearance: none;
+      background: #18202e;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .lang-btn:hover {
+      border-color: var(--accent);
+      background: #1d2738;
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #cfe4ff;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title::before {
+      content: "";
+      display: inline-block;
+      width: 4px;
+      height: 16px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .card {
+      position: relative;
+      text-align: left;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card:hover {
+      background: var(--bg-card-hover);
+      border-color: #3c4d6b;
+      transform: translateY(-1px);
+    }
+
+    .card.active {
+      background: linear-gradient(160deg, rgba(0, 210, 255, 0.11), #141a24 58%);
+      border-color: var(--border-active);
+      box-shadow: 0 0 0 1px rgba(0, 210, 255, 0.35), 0 12px 26px rgba(0, 0, 0, 0.38);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .card-title {
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .card-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .ver-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 214, 138, 0.14);
+      color: var(--ok);
+      border: 1px solid rgba(34, 214, 138, 0.35);
+      flex-shrink: 0;
+    }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+    }
+
+    .tag {
+      font-size: 11px;
+      color: #c2d0e3;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 6px;
+      padding: 2px 7px;
+    }
+
+    .flash-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      margin-bottom: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .selected-info {
+      flex: 1 1 320px;
+    }
+
+    .selected-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .selected-name {
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .selected-desc {
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .flash-action {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    esp-web-install-button {
+      --esp-tools-button-color: #00b8e6;
+      --esp-tools-button-text-color: #041019;
+    }
+
+    .flash-btn {
+      appearance: none;
+      border: none;
+      border-radius: 11px;
+      padding: 14px 24px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #041019;
+      background: linear-gradient(135deg, #00e1ff, #00a8ff);
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(0, 195, 255, 0.32);
+      transition: transform 0.14s ease, filter 0.16s ease;
+    }
+
+    .flash-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .flash-btn:active {
+      transform: translateY(0);
+    }
+
+    .fallback-msg {
+      max-width: 380px;
+      font-size: 13px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(255, 59, 78, 0.12);
+      border: 1px solid rgba(255, 59, 78, 0.4);
+      color: #ffd5da;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+
+    .steps {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13.5px;
+    }
+
+    .steps li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .step-num {
+      flex: 0 0 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      border: 1px solid rgba(0, 210, 255, 0.45);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+
+    .callout {
+      border-radius: var(--radius);
+      padding: 15px 18px;
+      font-size: 13.5px;
+      margin-bottom: 14px;
+      border: 1px solid;
+    }
+
+    .callout.ok {
+      background: rgba(34, 214, 138, 0.08);
+      border-color: rgba(34, 214, 138, 0.35);
+      color: #d6fceb;
+    }
+
+    .callout.warn {
+      background: rgba(255, 176, 32, 0.08);
+      border-color: rgba(255, 176, 32, 0.35);
+      color: #ffefc9;
+    }
+
+    .callout strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 12.5px;
+    }
+
+    footer {
+      margin-top: 22px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 640px) {
+      .flash-action {
+        width: 100%;
+        align-items: stretch;
+      }
+      .flash-btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand-group">
+        <div class="badge-row">
+          <span class="badge">ESP Web Tools / Web Serial</span>
+          <span class="badge hw" data-i18n="hwBadge">対象ハード: Waveshare ESP32-S3-Touch-LCD-4.3B</span>
+        </div>
+        <h1 data-i18n="title">ESP32 CANメーター Webアップデーター</h1>
+        <p class="subtitle" data-i18n="subtitle">
+          PlatformIO や開発環境なしで、Chrome / Edge から直接最新ファームウェアを書き込めます。
+        </p>
+      </div>
+      <button id="langToggle" class="lang-btn" type="button">EN / 日本語</button>
+    </header>
+
+    <div class="section-title" data-i18n="selectSection">1. 車種・ファームウェアを選択</div>
+
+    <div class="cards" id="vehicleCards">
+      <button class="card active" type="button" data-vehicle="grcopen">
+        <div class="card-top">
+          <div>
+            <div class="card-title">GR Copen</div>
+            <div class="card-sub">LA400A / LA400K 5MT (KF-VET)</div>
+          </div>
+          <span class="ver-pill">v2.0.0</span>
+        </div>
+        <p class="card-sub" data-i18n="grDesc">
+          GRロゴ入り8タブ構成・Defi DSDF風CIRCUIT画面・イルミ連動減光・日本語/英語切替・NVS設定保存対応。
+        </p>
+        <div class="tag-list">
+          <span class="tag" data-i18n="tag8tab">全8タブ</span>
+          <span class="tag" data-i18n="tagGrLogo">GRロゴあり</span>
+          <span class="tag" data-i18n="tagIllum">イルミ減光</span>
+          <span class="tag">JP / EN</span>
+        </div>
+      </button>
+
+      <button class="card" type="button" data-vehicle="rx8">
+        <div class="card-top">
+          <div>
+            <div class="card-title">Mazda RX-8</div>
+            <div class="card-sub">SE3P 6MT (13B-MSP NA 9,000RPM)</div>
+          </div>
+          <span class="ver-pill">v2.0.0</span>
+        </div>
+        <p class="card-sub" data-i18n="rx8Desc">
+          RX-8専用9,000RPM＆負圧計対応・GRロゴなしクリーン表示・イルミ連動減光・日本語/英語切替・NVS保存対応。
+        </p>
+        <div class="tag-list">
+          <span class="tag" data-i18n="tag8tab2">全8タブ</span>
+          <span class="tag" data-i18n="tagNoLogo">GRロゴなし</span>
+          <span class="tag" data-i18n="tagIllum2">イルミ減光</span>
+          <span class="tag">JP / EN</span>
+        </div>
+      </button>
+
+      <button class="card" type="button" data-vehicle="template">
+        <div class="card-top">
+          <div>
+            <div class="card-title" data-i18n="tplTitle">汎用テンプレート</div>
+            <div class="card-sub">Generic OBD-II (ISO 15765-4 500kbps)</div>
+          </div>
+          <span class="ver-pill">v2.0.0</span>
+        </div>
+        <p class="card-sub" data-i18n="tplDesc">
+          他車種移植・開発ベースの標準OBD-II CAN構成。8タブゼロフリッカーUI・日本語/英語切替・NVS保存搭載。
+        </p>
+        <div class="tag-list">
+          <span class="tag" data-i18n="tag8tab3">全8タブ</span>
+          <span class="tag">OBD-II Base</span>
+          <span class="tag" data-i18n="tagNoLogo2">ロゴなし</span>
+          <span class="tag">JP / EN</span>
+        </div>
+      </button>
+    </div>
+
+    <div class="flash-panel">
+      <div class="selected-info">
+        <div class="selected-label" data-i18n="selectedLabel">選択中のファームウェア</div>
+        <div class="selected-name" id="selectedName">GR Copen (LA400A / LA400K 5MT) — v2.0.0</div>
+        <div class="selected-desc" id="selectedDesc">
+          Waveshare ESP32-S3-Touch-LCD-4.3B 用最新ビルド（manifest_grcopen.json）
+        </div>
+      </div>
+
+      <div class="flash-action">
+        <esp-web-install-button id="installBtn" manifest="./manifest_grcopen.json">
+          <button slot="activate" class="flash-btn" type="button" data-i18n="flashBtn">
+            USB接続して書き込む / アップデート
+          </button>
+          <span slot="unsupported" class="fallback-msg" data-i18n="unsupportedMsg">
+            このブラウザは Web Serial に未対応です。PC版の Google Chrome または Microsoft Edge で開いてください。
+          </span>
+          <span slot="not-allowed" class="fallback-msg" data-i18n="notAllowedMsg">
+            HTTPS 環境でのみ書き込みを実行できます（GitHub Pages URL からアクセスしてください）。
+          </span>
+        </esp-web-install-button>
+      </div>
+    </div>
+
+    <div class="callout ok">
+      <strong data-i18n="nvsTitle">設定データ（NVS）はそのまま引き継がれます</strong>
+      <span data-i18n="nvsBody">
+        アプリ領域のみを更新する構成（ブートローダ / パーティション / boot_app0 / アプリの4分割書き込み）のため、
+        カスタム項目選択・起動時タブ・言語設定（<code>0x9000–0xDFFF</code>）は消去されずに維持されます。
+        新品ボードへの初回書き込みもこの画面からそのまま行えます。
+      </span>
+    </div>
+
+    <div class="grid-2">
+      <div class="box">
+        <div class="section-title" data-i18n="stepsTitle">2. アップデート手順</div>
+        <ol class="steps">
+          <li>
+            <span class="step-num">1</span>
+            <span data-i18n="step1">PC の Google Chrome または Microsoft Edge でこのページを開きます。</span>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <span data-i18n="step2">ESP32-S3 本体の USB-C ポート（USB / UART 側）と PC をデータ通信対応 USB ケーブルで接続します。</span>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <span data-i18n="step3">上のカードから対象車種を選び、「USB接続して書き込む / アップデート」をクリックします。</span>
+          </li>
+          <li>
+            <span class="step-num">4</span>
+            <span data-i18n="step4">表示されたシリアルポート（例: USB JTAG/serial debug unit や COMポート）を選択し、「Install」を押して完了まで待ちます。</span>
+          </li>
+        </ol>
+      </div>
+
+      <div class="box">
+        <div class="section-title" data-i18n="troubleTitle">認識しない / 書き込みに失敗する場合</div>
+        <div class="callout warn" style="margin-bottom: 10px;">
+          <strong data-i18n="bootTitle">手動ブートローダーモード（BOOT + RESET）</strong>
+          <span data-i18n="bootBody">
+            ポートに接続しても反応しない場合は、本体側面の <code>BOOT</code> ボタンを押したまま <code>RESET</code> を1回押し、
+            <code>RESET</code> を離してから <code>BOOT</code> を離した状態で再度書き込みを実行してください。
+          </span>
+        </div>
+        <p class="subtitle" data-i18n="cableTip">
+          ※ 充電専用ケーブルでは認識されません。必ずデータ通信対応の USB-C ケーブルをご使用ください。また、Arduino IDE や PlatformIO のシリアルモニタは閉じた状態で実行してください。
+        </p>
+      </div>
+    </div>
+
+    <footer>
+      ESP32 CAN Meter Project — Powered by ESP Web Tools (Web Serial API)
+    </footer>
+  </div>
+
+  <script>
+    const vehicles = {
+      grcopen: {
+        manifest: "./manifest_grcopen.json",
+        nameJa: "GR Copen (LA400A / LA400K 5MT) — v2.0.0",
+        nameEn: "GR Copen (LA400A / LA400K 5MT) — v2.0.0",
+        descJa: "Waveshare ESP32-S3-Touch-LCD-4.3B 用最新ビルド（manifest_grcopen.json）",
+        descEn: "Latest build for Waveshare ESP32-S3-Touch-LCD-4.3B (manifest_grcopen.json)"
+      },
+      rx8: {
+        manifest: "./manifest_rx8.json",
+        nameJa: "Mazda RX-8 (SE3P 6MT) — v2.0.0",
+        nameEn: "Mazda RX-8 (SE3P 6MT) — v2.0.0",
+        descJa: "Waveshare ESP32-S3-Touch-LCD-4.3B 用最新ビルド（manifest_rx8.json）",
+        descEn: "Latest build for Waveshare ESP32-S3-Touch-LCD-4.3B (manifest_rx8.json)"
+      },
+      template: {
+        manifest: "./manifest_template.json",
+        nameJa: "汎用テンプレート (Generic OBD-II) — v2.0.0",
+        nameEn: "Generic Template (OBD-II Base) — v2.0.0",
+        descJa: "Waveshare ESP32-S3-Touch-LCD-4.3B 用最新ビルド（manifest_template.json）",
+        descEn: "Latest build for Waveshare ESP32-S3-Touch-LCD-4.3B (manifest_template.json)"
+      }
+    };
+
+    const i18n = {
+      ja: {
+        hwBadge: "対象ハード: Waveshare ESP32-S3-Touch-LCD-4.3B",
+        title: "ESP32 CANメーター Webアップデーター",
+        subtitle: "PlatformIO や開発環境なしで、Chrome / Edge から直接最新ファームウェアを書き込めます。",
+        selectSection: "1. 車種・ファームウェアを選択",
+        grDesc: "GRロゴ入り8タブ構成・Defi DSDF風CIRCUIT画面・イルミ連動減光・日本語/英語切替・NVS設定保存対応。",
+        rx8Desc: "RX-8専用9,000RPM＆負圧計対応・GRロゴなしクリーン表示・イルミ連動減光・日本語/英語切替・NVS保存対応。",
+        tplTitle: "汎用テンプレート",
+        tplDesc: "他車種移植・開発ベースの標準OBD-II CAN構成。8タブゼロフリッカーUI・日本語/英語切替・NVS保存搭載。",
+        tag8tab: "全8タブ",
+        tag8tab2: "全8タブ",
+        tag8tab3: "全8タブ",
+        tagGrLogo: "GRロゴあり",
+        tagNoLogo: "GRロゴなし",
+        tagNoLogo2: "ロゴなし",
+        tagIllum: "イルミ減光",
+        tagIllum2: "イルミ減光",
+        selectedLabel: "選択中のファームウェア",
+        flashBtn: "USB接続して書き込む / アップデート",
+        unsupportedMsg: "このブラウザは Web Serial に未対応です。PC版の Google Chrome または Microsoft Edge で開いてください。",
+        notAllowedMsg: "HTTPS 環境でのみ書き込みを実行できます（GitHub Pages URL からアクセスしてください）。",
+        nvsTitle: "設定データ（NVS）はそのまま引き継がれます",
+        nvsBody: "アプリ領域のみを更新する構成（ブートローダ / パーティション / boot_app0 / アプリの4分割書き込み）のため、カスタム項目選択・起動時タブ・言語設定（0x9000–0xDFFF）は消去されずに維持されます。新品ボードへの初回書き込みもこの画面からそのまま行えます。",
+        stepsTitle: "2. アップデート手順",
+        step1: "PC の Google Chrome または Microsoft Edge でこのページを開きます。",
+        step2: "ESP32-S3 本体の USB-C ポート（USB / UART 側）と PC をデータ通信対応 USB ケーブルで接続します。",
+        step3: "上のカードから対象車種を選び、「USB接続して書き込む / アップデート」をクリックします。",
+        step4: "表示されたシリアルポート（例: USB JTAG/serial debug unit や COMポート）を選択し、「Install」を押して完了まで待ちます。",
+        troubleTitle: "認識しない / 書き込みに失敗する場合",
+        bootTitle: "手動ブートローダーモード（BOOT + RESET）",
+        bootBody: "ポートに接続しても反応しない場合は、本体側面の BOOT ボタンを押したまま RESET を1回押し、RESET を離してから BOOT を離した状態で再度書き込みを実行してください。",
+        cableTip: "※ 充電専用ケーブルでは認識されません。必ずデータ通信対応の USB-C ケーブルをご使用ください。また、Arduino IDE や PlatformIO のシリアルモニタは閉じた状態で実行してください。"
+      },
+      en: {
+        hwBadge: "Target Hardware: Waveshare ESP32-S3-Touch-LCD-4.3B",
+        title: "ESP32 CAN Meter Web Flasher",
+        subtitle: "Flash or update the latest meter firmware directly from Chrome or Edge — no PlatformIO or IDE needed.",
+        selectSection: "1. Select Vehicle Firmware",
+        grDesc: "8-tab UI with GR logo, Defi DSDF style CIRCUIT view, illumination dimming, JP/EN switch, and NVS persistence.",
+        rx8Desc: "RX-8 9,000 RPM & vacuum gauge, clean header without GR logo, illumination dimming, JP/EN switch, and NVS save.",
+        tplTitle: "Generic Template",
+        tplDesc: "Generic ISO 15765-4 OBD-II CAN base for porting to other vehicles. Zero-flicker 8-tab UI with JP/EN and NVS.",
+        tag8tab: "8 Tabs",
+        tag8tab2: "8 Tabs",
+        tag8tab3: "8 Tabs",
+        tagGrLogo: "GR Logo",
+        tagNoLogo: "No GR Logo",
+        tagNoLogo2: "No Logo",
+        tagIllum: "Illum Dim",
+        tagIllum2: "Illum Dim",
+        selectedLabel: "Selected Firmware",
+        flashBtn: "Connect USB & Flash / Update",
+        unsupportedMsg: "Web Serial is not supported in this browser. Please open this page in desktop Google Chrome or Microsoft Edge.",
+        notAllowedMsg: "Flashing requires HTTPS (please open via your GitHub Pages URL).",
+        nvsTitle: "User Settings (NVS) Are Preserved",
+        nvsBody: "This updater flashes the 4 individual firmware parts (bootloader, partition table, boot_app0, app) without wiping NVS (0x9000–0xDFFF). Saved gauge slots, active tab, and language stay intact — and fresh boards can be flashed from here too.",
+        stepsTitle: "2. How to Update",
+        step1: "Open this page in desktop Google Chrome or Microsoft Edge.",
+        step2: "Connect the Waveshare ESP32-S3 USB-C port to your PC using a data-capable USB cable.",
+        step3: "Select your vehicle card above and click \"Connect USB & Flash / Update\".",
+        step4: "Pick the ESP32-S3 serial port in the browser prompt, click Install, and wait until flashing finishes.",
+        troubleTitle: "If Port Is Not Detected or Flash Fails",
+        bootTitle: "Manual Download Mode (BOOT + RESET)",
+        bootBody: "If the board does not respond, hold the BOOT button on the board, press and release RESET once, then release BOOT and retry flashing.",
+        cableTip: "Note: Charge-only USB cables will not work. Also close any serial monitor (PlatformIO / Arduino IDE) before connecting."
+      }
+    };
+
+    let currentLang = "ja";
+    let currentVehicle = "grcopen";
+
+    const installBtn = document.getElementById("installBtn");
+    const selectedName = document.getElementById("selectedName");
+    const selectedDesc = document.getElementById("selectedDesc");
+    const langToggle = document.getElementById("langToggle");
+
+    function applyVehicle(key) {
+      currentVehicle = key;
+      const v = vehicles[key];
+      installBtn.setAttribute("manifest", v.manifest);
+      selectedName.textContent = currentLang === "ja" ? v.nameJa : v.nameEn;
+      selectedDesc.textContent = currentLang === "ja" ? v.descJa : v.descEn;
+
+      document.querySelectorAll("#vehicleCards .card").forEach((card) => {
+        card.classList.toggle("active", card.dataset.vehicle === key);
+      });
+    }
+
+    function applyLang(lang) {
+      currentLang = lang;
+      document.documentElement.lang = lang;
+      const dict = i18n[lang];
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.getAttribute("data-i18n");
+        if (dict[key]) {
+          el.textContent = dict[key];
+        }
+      });
+      langToggle.textContent = lang === "ja" ? "Switch to English" : "日本語に切り替え";
+      applyVehicle(currentVehicle);
+    }
+
+    document.querySelectorAll("#vehicleCards .card").forEach((card) => {
+      card.addEventListener("click", () => applyVehicle(card.dataset.vehicle));
+    });
+
+    langToggle.addEventListener("click", () => {
+      applyLang(currentLang === "ja" ? "en" : "ja");
+    });
+
+    applyLang("ja");
+  </script>
+</body>
+</html>

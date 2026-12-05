@@ -1,0 +1,16 @@
+{
+  "name": "ESP32 CAN Meter Template v2.0 (Waveshare 4.3B)",
+  "version": "2.0.0",
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        { "path": "firmware/common/bootloader.bin", "offset": 0 },
+        { "path": "firmware/common/partitions.bin", "offset": 32768 },
+        { "path": "firmware/common/boot_app0.bin", "offset": 57344 },
+        { "path": "firmware/template_waveshare43b.bin", "offset": 65536 }
+      ]
+    }
+  ]
+}

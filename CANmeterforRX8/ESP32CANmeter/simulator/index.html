@@ -1,0 +1,2856 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mazda RX-8 SE3P (Chuki 6MT) — Pro Motorsport & Analog CAN Meter Simulator</title>
+<style>
+  :root {
+    --bg: #0c1017;
+    --card: #161d28;
+    --border: #2a364b;
+    --accent: #ff6b00;
+    --cyan: #00e5ff;
+    --green: #00e676;
+    --red: #ff1744;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', 'Meiryo', system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    gap: 14px;
+  }
+  header { text-align: center; }
+  header h1 { font-size: 1.28rem; color: #fff; letter-spacing: 0.03em; }
+  header p { font-size: 0.84rem; color: var(--muted); margin-top: 4px; }
+
+  .bezel {
+    background: linear-gradient(145deg, #23272e, #15181d);
+    padding: 20px 26px;
+    border-radius: 18px;
+    border: 2px solid #384152;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.8), inset 0 1px 1px rgba(255,255,255,0.1);
+    position: relative;
+  }
+  .bezel-label {
+    position: absolute;
+    top: 4px;
+    left: 26px;
+    font-size: 0.68rem;
+    color: #64748b;
+    font-family: monospace;
+    letter-spacing: 0.06em;
+  }
+  canvas#lcd {
+    display: block;
+    width: 800px;
+    height: 480px;
+    background: #000;
+    border-radius: 4px;
+    cursor: pointer;
+    box-shadow: 0 0 0 2px #090b0e;
+  }
+
+  .controls {
+    width: 856px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px 16px;
+  }
+  .panel-title {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .panel-title h2 { font-size: 0.95rem; color: var(--cyan); }
+  .preset-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  button.btn {
+    background: #263144;
+    color: #fff;
+    border: 1px solid #3b4c68;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  button.btn:hover { background: #33435c; }
+  button.btn.active { background: var(--accent); border-color: #ff8f3d; font-weight: 600; }
+  button.btn-sd { background: #065f46; border-color: #10b981; }
+  button.btn-sd:hover { background: #047857; }
+  button.btn-play { background: #7c2d12; border-color: #f97316; }
+
+  .slider-group { display: flex; flex-direction: column; gap: 3px; }
+  .slider-header { display: flex; justify-content: space-between; font-size: 0.78rem; }
+  .slider-header span.val { font-family: Consolas, monospace; color: var(--cyan); font-weight: bold; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+  .playback-bar {
+    grid-column: 1 / -1;
+    background: #0d131c;
+    border: 1px solid #263348;
+    border-radius: 8px;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.8rem;
+  }
+  .playback-bar input[type=range] { flex: 1; accent-color: #00e5ff; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Mazda RX-8 中期 (SE3P / 13B-MSP 6MT) — Street/Circuit風 アナログ3連＆マトリクス CANメーター</h1>
+  <p>左下のモード切替ボタンで「1:SPORT MATRIX」「2:ANALOG 3-DIAL」「3:4-WHEEL & G」「4:STREET」「5:CAN」に切替（各メーター枠タップで項目変更可能）</p>
+</header>
+
+<div class="bezel">
+  <div class="bezel-label">WAVESHARE ESP32-S3-TOUCH-LCD-4.3B (800x480 / RX-8 SE3P OBD2 HS-CAN 500kbps / 21ch SD Logger)</div>
+  <canvas id="lcd" width="800" height="480"></canvas>
+</div>
+
+<div class="controls">
+  <div class="panel-title">
+    <h2>RX-8 SE3P (6MT / 9,000rpm) 仮想サーキット走行・オープニングセレモニー＆ロガー操作</h2>
+    <div class="preset-btns">
+      <button class="btn active" id="btnAuto" onclick="setScenario('auto')">自動サーキット走行</button>
+      <button class="btn" id="btnStreet" onclick="setScenario('street')">普通の街乗り走行</button>
+      <button class="btn" id="btnIdle" onclick="setScenario('idle')">停車アイドリング</button>
+      <button class="btn" id="btnWarn" onclick="setScenario('warn')">ワーニング警報テスト</button>
+      <button class="btn" id="btnManual" onclick="setScenario('manual')">手動スライダー</button>
+      <button class="btn" onclick="triggerOpeningCeremony()">✨ オープニングセレモニー再生</button>
+    </div>
+  </div>
+
+  <div class="slider-group">
+    <div class="slider-header"><span>回転数 RPM (0x201)</span><span class="val" id="lblRpm">850 rpm</span></div>
+    <input type="range" id="slRpm" min="0" max="10000" step="25" value="850" oninput="onManualSlide()">
+  </div>
+
+  <div class="slider-group">
+    <div class="slider-header"><span>車速 Speed (0x201)</span><span class="val" id="lblSpd">0 km/h</span></div>
+    <input type="range" id="slSpd" min="0" max="240" step="1" value="0" oninput="onManualSlide()">
+  </div>
+
+  <div class="slider-group">
+    <div class="slider-header"><span>インマニ負圧 (0x7E8)</span><span class="val" id="lblBoost">-0.66 bar</span></div>
+    <input type="range" id="slBoost" min="-0.85" max="0.20" step="0.01" value="-0.66" oninput="onManualSlide()">
+  </div>
+
+  <div class="slider-group">
+    <div class="slider-header"><span>ステアリング舵角 (0x4B1)</span><span class="val" id="lblSteer">0°</span></div>
+    <input type="range" id="slSteer" min="-360" max="360" step="2" value="0" oninput="onManualSlide()">
+  </div>
+
+  <div class="slider-group">
+    <div class="slider-header"><span>アクセル開度 (0x201)</span><span class="val" id="lblAccel">5 %</span></div>
+    <input type="range" id="slAccel" min="0" max="100" step="1" value="5" oninput="onManualSlide()">
+  </div>
+
+  <div class="slider-group">
+    <div class="slider-header"><span>ブレーキ開度 (0x076)</span><span class="val" id="lblBrake">0 %</span></div>
+    <input type="range" id="slBrake" min="0" max="100" step="1" value="0" oninput="onManualSlide()">
+  </div>
+
+  <div class="slider-group">
+    <div class="slider-header"><span>水温 WATER (0x420)</span><span class="val" id="lblCoolant">90 °C</span></div>
+    <input type="range" id="slCoolant" min="40" max="130" step="1" value="90" oninput="onManualSlide()">
+  </div>
+
+  <div class="slider-group">
+    <div class="slider-header"><span>油温 OIL (0x420)</span><span class="val" id="lblOil">98 °C</span></div>
+    <input type="range" id="slOil" min="40" max="140" step="1" value="98" oninput="onManualSlide()">
+  </div>
+
+  <div class="playback-bar">
+    <strong style="color:#00e5ff;">SD LOG PLAYBACK:</strong>
+    <button class="btn btn-play" id="btnPlayToggle" onclick="togglePlaybackMode()">▶ 再生 / 停止</button>
+    <input type="range" id="slPlayback" min="0" max="0" value="0" oninput="onScrubPlayback()">
+    <span id="lblPlayPos" style="font-family:monospace; min-width:110px;">0 / 0 rows</span>
+    <button class="btn btn-sd" onclick="downloadSimulatedCsv()">CSV保存</button>
+    <label class="btn" style="cursor:pointer;">
+      CSV読込 <input type="file" accept=".csv" style="display:none;" onchange="loadCsvFile(event)">
+    </label>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('lcd');
+const ctx = canvas.getContext('2d');
+
+const R56_SHIFT_RPM_GREEN     = 7000;
+const R56_SHIFT_RPM_YELLOW    = 8000;
+const R56_SHIFT_RPM_RED_FLASH = 8500;
+const R56_MAX_RPM             = 10000;
+
+// 5 Selectable Screen Modes (Added ANALOG_GAUGES!)
+const MODES = ['STREET_TACHO', 'STREET_MULTI', 'SPORT_MATRIX', 'ANALOG_GAUGES', 'CHASSIS_WHEELS', 'CAN_MONITOR'];
+let currentModeIdx = 0;
+let scenario = 'auto';
+
+// Opening Ceremony State (Defi / Stack style 0 -> 100% -> 0 needle sweep on startup)
+let ceremonyStartMs = performance.now();
+let ceremonyActive = true;
+function triggerOpeningCeremony() {
+  ceremonyStartMs = performance.now();
+  ceremonyActive = true;
+}
+
+// ============================================================================
+// Human-Centric Automotive OEM Palette + Semantic Sensor Colors
+// Designed for High Legibility, Instant At-A-Glance Recognition & Zero Glare
+// ============================================================================
+const UI_PALETTE = {
+  bgDark:       '#0e1116', // Deep velvet obsidian
+  dialFace:     '#07090d', // Ultra-deep matte black dial face
+  cardBg:       '#161a23', // Muted dark slate surface
+  cardBorder:   '#28303e', // Subtle clean card border
+  barTrack:     '#1c222e', // Inactive gauge bar track
+  segGhost:     '#151c27', // Unlit 7-segment ghost background
+
+  textPrimary:  '#f1f5f9', // Crisp off-white (primary numbers)
+  textMuted:    '#8b9bb4', // Muted slate gray (labels & units)
+  textDim:      '#374151', // Subtle secondary / inactive
+
+  accentNormal: '#cbd5e1', // Cool slate white for neutral bars
+  accentWarn:   '#f59e0b', // Warm Amber (Warning threshold)
+  accentCrit:   '#ef4444', // Racing Crimson (Critical / Redline)
+  accentBlue:   '#3b82f6', // Subtle OEM cool blue (cold / vacuum)
+
+  // Distinct Semantic Sensor Identity Colors (Water vs Oil at a glance!)
+  waterBlue:    '#38bdf8', // Bright Ice/Sky Blue — WATER TEMP
+  oilAmber:     '#fb923c', // Warm Amber-Orange  — OIL TEMP
+  boostCyan:    '#67e8f9', // Cool Ice Cyan      — TURBO BOOST
+  accelGreen:   '#34d399', // Emerald Green      — ACCEL POS
+  brakeRed:     '#f87171', // Coral Red          — BRAKE POS
+  iatTeal:      '#2dd4bf', // Cool Teal          — INTAKE IAT
+  battLime:     '#a3e635'  // Soft Lime Green    — BATTERY V
+};
+
+// ============================================================================
+// 16 Selectable Sensor Definitions (with Semantic Identity Colors & Scale Info)
+// ============================================================================
+const SENSOR_CATALOG = [
+  {
+    key: 'rpm', title: 'ENGINE RPM', shortName: 'ENGINE RPM', dialTitle: 'ENGINE RPM', unit: 'rpm',
+    min: 0, max: 9000, warn: 6800, crit: 7200, step: 1000, tickDiv: 1000, tickLabelMul: 'x1000 rpm',
+    hasFaultWarn: true, themeCol: UI_PALETTE.textPrimary, segCol: '#f8fafc',
+    segDigits: 4, segDecimals: 0, segSigned: false,
+    getVal: s => s.rpm, getPeak: s => s.peak_rpm,
+    getSegCol: v => v >= 7200 ? UI_PALETTE.accentCrit : (v >= 6800 ? UI_PALETTE.accentWarn : UI_PALETTE.textPrimary),
+    fmtVal: v => `${Math.round(v)}`, fmtPeak: p => `PK:${Math.round(p)}`
+  },
+  {
+    key: 'boost', title: 'INTAKE VAC', shortName: 'INTAKE VAC', dialTitle: 'VACUUM', unit: 'bar',
+    min: -0.85, max: 0.20, warn: 0.05, crit: 0.15, step: 0.25, tickDiv: 1, tickLabelMul: 'BAR',
+    hasFaultWarn: true, themeCol: UI_PALETTE.boostCyan, segCol: '#7dd3fc',
+    segDigits: 3, segDecimals: 2, segSigned: false,
+    getVal: s => s.boost_bar, getPeak: s => s.peak_boost_bar,
+    getSegCol: v => v >= 0.15 ? UI_PALETTE.accentCrit : (v >= 0.05 ? UI_PALETTE.accentWarn : (v >= -0.15 ? UI_PALETTE.boostCyan : UI_PALETTE.accentBlue)),
+    fmtVal: v => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`, fmtPeak: p => `PK:${p >= 0 ? '+' : ''}${p.toFixed(2)}`
+  },
+  {
+    key: 'accel', title: 'ACCEL POS', shortName: 'ACCEL POS', dialTitle: 'ACCEL', unit: '%',
+    min: 0, max: 100, warn: 85, crit: 101, step: 20, tickDiv: 1, tickLabelMul: 'OPEN %',
+    hasFaultWarn: false, themeCol: UI_PALETTE.accelGreen, segCol: UI_PALETTE.accelGreen,
+    segDigits: 3, segDecimals: 0, segSigned: false,
+    getVal: s => s.throttle_pct, getPeak: s => s.peak_throttle_pct,
+    getSegCol: v => v >= 90 ? UI_PALETTE.accentWarn : UI_PALETTE.accelGreen,
+    fmtVal: v => `${Math.round(v)}`, fmtPeak: p => `PK:${Math.round(p)}%`
+  },
+  {
+    key: 'brake', title: 'BRAKE POS', shortName: 'BRAKE POS', dialTitle: 'BRAKE', unit: '%',
+    min: 0, max: 100, warn: 60, crit: 101, step: 20, tickDiv: 1, tickLabelMul: 'PRESS %',
+    hasFaultWarn: false, themeCol: UI_PALETTE.brakeRed, segCol: UI_PALETTE.brakeRed,
+    segDigits: 3, segDecimals: 0, segSigned: false,
+    getVal: s => s.brake_pct, getPeak: s => s.peak_brake_pct,
+    getSegCol: v => v >= 60 ? UI_PALETTE.accentCrit : UI_PALETTE.brakeRed,
+    fmtVal: v => `${Math.round(v)}`, fmtPeak: p => `PK:${Math.round(p)}%`
+  },
+  {
+    key: 'water', title: 'WATER TEMP', shortName: 'WATER TEMP', dialTitle: 'WATER TEMP', unit: '°C',
+    min: 40, max: 130, warn: 98, crit: 105, step: 15, tickDiv: 1, tickLabelMul: '°C',
+    hasFaultWarn: true, themeCol: UI_PALETTE.waterBlue, segCol: '#7dd3fc',
+    segDigits: 3, segDecimals: 0, segSigned: false,
+    getVal: s => s.coolant_c, getPeak: s => s.peak_coolant_c,
+    getSegCol: v => v >= 105 ? UI_PALETTE.accentCrit : (v >= 98 ? UI_PALETTE.accentWarn : UI_PALETTE.waterBlue),
+    fmtVal: v => `${Math.round(v)}`, fmtPeak: p => `PK:${Math.round(p)}°C`
+  },
+  {
+    key: 'oil', title: 'OIL TEMP', shortName: 'OIL TEMP', dialTitle: 'OIL TEMP', unit: '°C',
+    min: 40, max: 140, warn: 115, crit: 125, step: 20, tickDiv: 1, tickLabelMul: '°C',
+    hasFaultWarn: true, themeCol: UI_PALETTE.oilAmber, segCol: UI_PALETTE.oilAmber,
+    segDigits: 3, segDecimals: 0, segSigned: false,
+    getVal: s => s.oil_c, getPeak: s => s.peak_oil_c,
+    getSegCol: v => v >= 125 ? UI_PALETTE.accentCrit : (v >= 115 ? UI_PALETTE.accentWarn : UI_PALETTE.oilAmber),
+    fmtVal: v => `${Math.round(v)}`, fmtPeak: p => `PK:${Math.round(p)}°C`
+  },
+  {
+    key: 'iat', title: 'INTAKE AIR', shortName: 'INTAKE IAT', dialTitle: 'INTAKE IAT', unit: '°C',
+    min: 0, max: 90, warn: 52, crit: 65, step: 15, tickDiv: 1, tickLabelMul: '°C',
+    hasFaultWarn: true, themeCol: UI_PALETTE.iatTeal, segCol: UI_PALETTE.iatTeal,
+    segDigits: 3, segDecimals: 0, segSigned: false,
+    getVal: s => s.iat_c, getPeak: s => s.peak_iat_c,
+    getSegCol: v => v >= 65 ? UI_PALETTE.accentCrit : (v >= 52 ? UI_PALETTE.accentWarn : UI_PALETTE.iatTeal),
+    fmtVal: v => `${Math.round(v)}`, fmtPeak: p => `PK:${Math.round(p)}°C`
+  },
+  {
+    key: 'speed', title: 'VEHICLE SPEED', shortName: 'SPEED km/h', dialTitle: 'SPEED', unit: 'km/h',
+    min: 0, max: 240, warn: 180, crit: 241, step: 40, tickDiv: 1, tickLabelMul: 'km/h',
+    hasFaultWarn: false, themeCol: UI_PALETTE.textPrimary, segCol: '#f8fafc',
+    segDigits: 3, segDecimals: 0, segSigned: false,
+    getVal: s => s.speed_kmh, getPeak: s => s.peak_speed_kmh,
+    getSegCol: v => v >= 180 ? UI_PALETTE.accentWarn : UI_PALETTE.textPrimary,
+    fmtVal: v => `${Math.round(v)}`, fmtPeak: p => `PK:${Math.round(p)}`
+  },
+  {
+    key: 'steer', title: 'STEER ANGLE', shortName: 'STEER ANGLE', dialTitle: 'STEER', unit: 'deg',
+    min: -360, max: 360, warn: 240, crit: 361, step: 120, tickDiv: 1, tickLabelMul: 'DEG',
+    hasFaultWarn: false, themeCol: '#c084fc', segCol: '#c084fc',
+    segDigits: 3, segDecimals: 0, segSigned: true,
+    getVal: s => s.steering_deg, getPeak: s => s.peak_steer_deg,
+    getSegCol: v => Math.abs(v) >= 180 ? UI_PALETTE.accentWarn : '#c084fc',
+    fmtVal: v => `${v >= 0 ? '+' : ''}${Math.round(v)}`, fmtPeak: p => `MAX:${Math.round(p)}°`
+  },
+  {
+    key: 'lat_g', title: 'LATERAL G', shortName: 'LATERAL G', dialTitle: 'LAT G', unit: 'G',
+    min: 0, max: 1.5, warn: 0.90, crit: 1.51, step: 0.3, tickDiv: 1, tickLabelMul: 'G',
+    hasFaultWarn: false, themeCol: '#38bdf8', segCol: '#38bdf8',
+    segDigits: 3, segDecimals: 2, segSigned: true,
+    getVal: s => Math.abs(s.lat_g), getPeak: s => s.peak_lat_g,
+    getSegCol: v => v >= 1.10 ? UI_PALETTE.accentCrit : (v >= 0.80 ? UI_PALETTE.accentWarn : '#38bdf8'),
+    fmtVal: v => `${state.lat_g >= 0 ? '+' : ''}${state.lat_g.toFixed(2)}`, fmtPeak: p => `MAX:${p.toFixed(2)}G`
+  },
+  {
+    key: 'lon_g', title: 'LONGITUDINAL G', shortName: 'LONGITUD G', dialTitle: 'LON G', unit: 'G',
+    min: 0, max: 1.5, warn: 0.85, crit: 1.51, step: 0.3, tickDiv: 1, tickLabelMul: 'G',
+    hasFaultWarn: false, themeCol: '#fb923c', segCol: '#fb923c',
+    segDigits: 3, segDecimals: 2, segSigned: true,
+    getVal: s => Math.abs(s.lon_g), getPeak: s => s.peak_lon_g,
+    getSegCol: v => v >= 1.00 ? UI_PALETTE.accentCrit : (v >= 0.70 ? UI_PALETTE.accentWarn : '#fb923c'),
+    fmtVal: v => `${state.lon_g >= 0 ? '+' : ''}${state.lon_g.toFixed(2)}`, fmtPeak: p => `MAX:${p.toFixed(2)}G`
+  },
+  {
+    key: 'torque', title: 'ENGINE TORQUE', shortName: 'ENG TORQUE', dialTitle: 'TORQUE', unit: 'Nm',
+    min: 0, max: 250, warn: 210, crit: 251, step: 50, tickDiv: 1, tickLabelMul: 'Nm',
+    hasFaultWarn: false, themeCol: '#facc15', segCol: '#facc15',
+    segDigits: 3, segDecimals: 0, segSigned: false,
+    getVal: s => s.engine_torque_nm, getPeak: s => s.peak_torque_nm,
+    getSegCol: v => v >= 210 ? UI_PALETTE.accentWarn : '#facc15',
+    fmtVal: v => `${Math.round(v)}`, fmtPeak: p => `PK:${Math.round(p)}Nm`
+  },
+  {
+    key: 'ign', title: 'IGN TIMING', shortName: 'IGN TIMING', dialTitle: 'IGN ADV', unit: '°',
+    min: -10, max: 45, warn: 35, crit: 46, step: 11, tickDiv: 1, tickLabelMul: 'deg BTDC',
+    hasFaultWarn: false, themeCol: '#a78bfa', segCol: '#a78bfa',
+    segDigits: 3, segDecimals: 1, segSigned: false,
+    getVal: s => s.ign_timing_deg, getPeak: s => s.peak_ign_deg,
+    getSegCol: v => v >= 35 ? UI_PALETTE.accentWarn : '#a78bfa',
+    fmtVal: v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`, fmtPeak: p => `PK:+${p.toFixed(1)}°`
+  },
+  {
+    key: 'map', title: 'MAP PRESSURE', shortName: 'MAP PRESS', dialTitle: 'MAP kPa', unit: 'kPa',
+    min: 15, max: 110, warn: 105, crit: 115, step: 20, tickDiv: 1, tickLabelMul: 'kPa',
+    hasFaultWarn: true, themeCol: UI_PALETTE.boostCyan, segCol: UI_PALETTE.boostCyan,
+    segDigits: 3, segDecimals: 0, segSigned: false,
+    getVal: s => s.map_kpa, getPeak: s => s.peak_map_kpa,
+    getSegCol: v => v >= 115 ? UI_PALETTE.accentCrit : (v >= 105 ? UI_PALETTE.accentWarn : UI_PALETTE.boostCyan),
+    fmtVal: v => `${Math.round(v)}`, fmtPeak: p => `PK:${Math.round(p)}kPa`
+  },
+  {
+    key: 'batt', title: 'BATTERY VOLT', shortName: 'BATTERY V', dialTitle: 'BATTERY', unit: 'V',
+    min: 11.0, max: 15.5, warn: 14.8, crit: 15.2, step: 0.9, tickDiv: 1, tickLabelMul: 'VOLT',
+    hasFaultWarn: true, themeCol: UI_PALETTE.battLime, segCol: UI_PALETTE.battLime,
+    segDigits: 3, segDecimals: 1, segSigned: false,
+    getVal: s => s.battery_v, getPeak: s => s.battery_v,
+    getSegCol: v => (v >= 15.2 || v < 12.0) ? UI_PALETTE.accentCrit : (v >= 14.8 ? UI_PALETTE.accentWarn : UI_PALETTE.battLime),
+    fmtVal: v => `${v.toFixed(2)}`, fmtPeak: p => `ALT: OK`
+  },
+  {
+    key: 'slip', title: 'WHEEL SLIP', shortName: 'WHEEL SLIP', dialTitle: 'SLIP', unit: 'km/h',
+    min: 0, max: 15, warn: 3.5, crit: 7.0, step: 3, tickDiv: 1, tickLabelMul: 'km/h',
+    hasFaultWarn: true, themeCol: UI_PALETTE.accentWarn, segCol: UI_PALETTE.accentWarn,
+    segDigits: 3, segDecimals: 1, segSigned: false,
+    getVal: s => Math.abs(Math.max(s.wheel_fl_kmh, s.wheel_fr_kmh) - Math.min(s.wheel_rl_kmh, s.wheel_rr_kmh)),
+    getPeak: s => s.peak_slip_kmh,
+    getSegCol: v => v >= 7.0 ? UI_PALETTE.accentCrit : (v >= 3.5 ? UI_PALETTE.accentWarn : UI_PALETTE.accentNormal),
+    fmtVal: v => `${v.toFixed(1)}`, fmtPeak: p => `MAX:${p.toFixed(1)}`
+  }
+];
+
+// Rolling sparkline history buffer (last 60 samples per sensor for trend graph)
+const sensorHistory = SENSOR_CATALOG.map(() => []);
+let lastHistoryPushMs = 0;
+
+// Customizable Slot Assignments
+let sportSlots  = [0, 1, 2, 3, 4, 5]; // 6 Matrix cells (RPM, BOOST, ACCEL, BRAKE, WATER, OIL)
+let analogSlots = [1, 4, 5];          // 3 Circular Analog Dials (Default: BOOST, WATER TEMP, OIL TEMP like reference photo!)
+let streetSlots = [4, 5, 6, 1, 14, 12];
+let streetTachoSlots = [5];           // STREET 1 bottom bar (replaces blank TIME -> Default: OIL TEMP)
+let streetMultiSlots = [0, 6, 14, 2, 12]; // STREET 2 custom slots (replaces LAST1, TRIP, BEST, LAST2, bottom TIME -> Default: RPM, IAT, BATT V, ACCEL, IGN)
+
+try {
+  const s1 = JSON.parse(localStorage.getItem('r56_sport_slots'));
+  if (Array.isArray(s1) && s1.length === 6) sportSlots = s1;
+  const s2 = JSON.parse(localStorage.getItem('r56_analog_slots'));
+  if (Array.isArray(s2) && s2.length === 3) analogSlots = s2;
+  const s3 = JSON.parse(localStorage.getItem('r56_street_slots'));
+  if (Array.isArray(s3) && s3.length === 6) streetSlots = s3;
+  const st1 = JSON.parse(localStorage.getItem('rx8_street_tacho_slots'));
+  if (Array.isArray(st1) && st1.length === 1) streetTachoSlots = st1;
+  const st2 = JSON.parse(localStorage.getItem('rx8_street_multi_slots'));
+  if (Array.isArray(st2) && st2.length === 5) streetMultiSlots = st2;
+} catch (e) {}
+
+let pickerState = {
+  active: false,
+  targetMode: 'SPORT_MATRIX',
+  slotIndex: 0
+};
+
+let lastSdLogMs = 0;
+let lastPlaybackStepMs = 0;
+let playbackIndex = 0;
+const CSV_HEADER = "timestamp_ms,gear,rpm,speed_kmh,boost_bar,map_kpa,throttle_pct,brake_pct,clutch,steering_deg,lat_g,lon_g,yaw_dps,fl_kmh,fr_kmh,rl_kmh,rr_kmh,coolant_c,oil_c,iat_c,ign_deg,battery_v";
+let recordedLogObjects = [];
+let gTrail = [];
+
+const state = {
+  rpm: 850, gear_char: 'N', clutch_pressed: false, reverse_engaged: false,
+  engine_torque_nm: 45, boost_bar: -0.65, map_kpa: 36, baro_kpa: 101.3, ign_timing_deg: 14.5,
+  throttle_pct: 5, brake_pct: 0, steering_deg: 0,
+  speed_kmh: 0, wheel_fl_kmh: 0, wheel_fr_kmh: 0, wheel_rl_kmh: 0, wheel_rr_kmh: 0,
+  lat_g: 0, lon_g: 0, yaw_rate_dps: 0, dsc_active: false,
+  coolant_c: 104, oil_c: 108, iat_c: 34, battery_v: 14.2,
+
+  peak_rpm: 850, peak_boost_bar: -0.65, peak_map_kpa: 101,
+  peak_throttle_pct: 5, peak_brake_pct: 0,
+  peak_coolant_c: 104, peak_oil_c: 108, peak_iat_c: 34,
+  peak_speed_kmh: 0, peak_steer_deg: 0, peak_lat_g: 0, peak_lon_g: 0,
+  peak_torque_nm: 45, peak_ign_deg: 14.5, peak_slip_kmh: 0,
+
+  total_rx_frames: 0, sd_ready: true, sd_recording: true, playback_mode: false,
+  can_log: {}
+};
+
+function update6MtGear() {
+  if (state.reverse_engaged) { state.gear_char = 'R'; return; }
+  // Tolerant for AT-to-6MT conversions: supports both AT diff 4.300 and MT diff 4.444
+  if (state.clutch_pressed || state.speed_kmh < 3.0 || state.rpm < 500) {
+    state.gear_char = 'N'; return;
+  }
+  const ratio = state.rpm / state.speed_kmh;
+  if (ratio >= 112 && ratio <= 175) state.gear_char = '1';
+  else if (ratio >= 71 && ratio < 112) state.gear_char = '2';
+  else if (ratio >= 50.5 && ratio < 71) state.gear_char = '3';
+  else if (ratio >= 38.5 && ratio < 50.5) state.gear_char = '4';
+  else if (ratio >= 32.5 && ratio < 38.5) state.gear_char = '5';
+  else if (ratio >= 22 && ratio < 32.5) state.gear_char = '6';
+  else state.gear_char = 'N';
+}
+
+function logCanFrame(id, data, nowMs) {
+  state.total_rx_frames++;
+  if (!state.can_log[id]) {
+    state.can_log[id] = { id, dlc: 8, data: [...data], count: 0, lastMs: nowMs };
+  }
+  state.can_log[id].data = [...data];
+  state.can_log[id].count++;
+  state.can_log[id].lastMs = nowMs;
+}
+
+function decodeR56CanFrame(id, data, nowMs) {
+  logCanFrame(id, data, nowMs);
+  switch (id) {
+    case 0x201: {
+      state.rpm = ((data[0] << 8) | data[1]) * 0.25;
+      state.speed_kmh = Math.max(0, (((data[4] << 8) | data[5]) - 10000) * 0.01);
+      state.throttle_pct = Math.min(100, data[6] * 0.5);
+      state.engine_torque_nm = (state.throttle_pct * 0.01) * 222.0;
+      update6MtGear();
+      break;
+    }
+    case 0x231:
+      state.clutch_pressed = (data[0] & 0x08) !== 0;
+      update6MtGear();
+      break;
+    case 0x4B1: {
+      let raw = (data[0] << 8) | data[1];
+      if (raw & 0x8000) raw -= 0x10000;
+      state.steering_deg = raw * 0.1;
+      break;
+    }
+    case 0x4B0:
+      state.wheel_fl_kmh = Math.max(0, (((data[0] << 8) | data[1]) - 10000) * 0.01);
+      state.wheel_fr_kmh = Math.max(0, (((data[2] << 8) | data[3]) - 10000) * 0.01);
+      state.wheel_rl_kmh = Math.max(0, (((data[4] << 8) | data[5]) - 10000) * 0.01);
+      state.wheel_rr_kmh = Math.max(0, (((data[6] << 8) | data[7]) - 10000) * 0.01);
+      break;
+    case 0x075:
+      state.lon_g = (data[2] - 128) * 0.02;
+      state.lat_g = (data[3] - 128) * 0.02;
+      state.yaw_rate_dps = (((data[5] << 8) | data[6]) - 32768) * 0.05;
+      break;
+    case 0x076:
+      state.dsc_active = (data[0] & 0x04) !== 0;
+      state.brake_pct = Math.min(100, (data[6] / 254.0) * 100.0);
+      break;
+    case 0x420:
+      state.coolant_c = data[0] - 40.0;
+      if (data[1] !== 0xFF && data[1] > 0) state.oil_c = data[1] - 40.0;
+      break;
+    case 0x620:
+      state.battery_v = (((data[1] & 0x0F) << 8) | data[0]) / 68.0;
+      break;
+    case 0x7E8:
+      if (data[1] === 0x41 && data[2] === 0x0B) {
+        state.map_kpa = data[3];
+        state.boost_bar = (state.map_kpa - state.baro_kpa) * 0.01;
+      }
+      break;
+  }
+
+  const slip = Math.abs(Math.max(state.wheel_fl_kmh, state.wheel_fr_kmh) - Math.min(state.wheel_rl_kmh, state.wheel_rr_kmh));
+  if (state.rpm > state.peak_rpm) state.peak_rpm = state.rpm;
+  if (state.boost_bar > state.peak_boost_bar) state.peak_boost_bar = state.boost_bar;
+  if (state.map_kpa > state.peak_map_kpa) state.peak_map_kpa = state.map_kpa;
+  if (state.throttle_pct > state.peak_throttle_pct) state.peak_throttle_pct = state.throttle_pct;
+  if (state.brake_pct > state.peak_brake_pct) state.peak_brake_pct = state.brake_pct;
+  if (state.coolant_c > state.peak_coolant_c) state.peak_coolant_c = state.coolant_c;
+  if (state.oil_c > state.peak_oil_c) state.peak_oil_c = state.oil_c;
+  if (state.iat_c > state.peak_iat_c) state.peak_iat_c = state.iat_c;
+  if (state.speed_kmh > state.peak_speed_kmh) state.peak_speed_kmh = state.speed_kmh;
+  if (Math.abs(state.steering_deg) > state.peak_steer_deg) state.peak_steer_deg = Math.abs(state.steering_deg);
+  if (Math.abs(state.lat_g) > state.peak_lat_g) state.peak_lat_g = Math.abs(state.lat_g);
+  if (Math.abs(state.lon_g) > state.peak_lon_g) state.peak_lon_g = Math.abs(state.lon_g);
+  if (state.engine_torque_nm > state.peak_torque_nm) state.peak_torque_nm = state.engine_torque_nm;
+  if (state.ign_timing_deg > state.peak_ign_deg) state.peak_ign_deg = state.ign_timing_deg;
+  if (slip > state.peak_slip_kmh) state.peak_slip_kmh = slip;
+}
+
+// Smooth Stepping-Motor Physics State (eliminates 1-frame needle jumps & CAN quantization jitter)
+const smoothPhys = {
+  initialized: false,
+  rpm: 850, spd: 0, boost: -0.65, thr: 2, brk: 0,
+  steer: 0, cool: 104, oil: 100, lonG: 0, latG: 0
+};
+
+function lerp(a, b, t) {
+  return a + (b - a) * Math.max(0, Math.min(1, t));
+}
+
+function stepPhysicsAndEmitCan(nowMs) {
+  // Handle Defi-style Opening Ceremony (1.8 seconds full scale needle & bar sweep)
+  if (ceremonyActive) {
+    const elapsed = (nowMs - ceremonyStartMs) / 1000.0;
+    if (elapsed >= 1.8) {
+      ceremonyActive = false;
+    } else {
+      // Smooth sine-eased 0 -> 100% -> 0% sweep across all 16 sensors
+      const rawSweep = elapsed < 0.9 ? (elapsed / 0.9) : (1.0 - (elapsed - 0.9) / 0.9);
+      const sweep = 0.5 - 0.5 * Math.cos(rawSweep * Math.PI);
+      state.rpm = sweep * 10000;
+      state.boost_bar = -0.85 + sweep * 1.05;
+      state.map_kpa = 15 + sweep * 95;
+      state.throttle_pct = sweep * 100;
+      state.brake_pct = sweep * 100;
+      state.coolant_c = 40 + sweep * 90;
+      state.oil_c = 40 + sweep * 100;
+      state.iat_c = sweep * 90;
+      state.speed_kmh = sweep * 240;
+      state.steering_deg = -360 + sweep * 720;
+      state.lat_g = sweep * 1.5;
+      state.lon_g = sweep * 1.5;
+      state.engine_torque_nm = sweep * 250;
+      state.ign_timing_deg = -10 + sweep * 55;
+      state.battery_v = 11.0 + sweep * 4.5;
+      state.gear_char = '8';
+      return;
+    }
+  }
+
+  if (state.playback_mode) {
+    if (recordedLogObjects.length > 0 && (nowMs - lastPlaybackStepMs >= 50)) {
+      lastPlaybackStepMs = nowMs;
+      playbackIndex = (playbackIndex + 1) % recordedLogObjects.length;
+      applyPlaybackRow(recordedLogObjects[playbackIndex]);
+      document.getElementById('slPlayback').value = playbackIndex;
+      document.getElementById('lblPlayPos').textContent = `${playbackIndex + 1} / ${recordedLogObjects.length}`;
+    }
+    return;
+  }
+
+  const t = nowMs * 0.001;
+  const gearRatios = [0, 137.0, 82.8, 60.0, 43.3, 36.5, 30.8];
+  let targetRpm, targetSpd, targetBoost, targetCoolant, targetOil, targetThr, targetBrk, targetSteer, lonG, latG, clutch = false;
+
+  if (scenario === 'auto') {
+    // 18-second continuous circuit sector loop (2nd -> 3rd -> 4th full-throttle acceleration, then progressive braking & downshift into 2nd gear corner)
+    const cycle = t % 18.0;
+    if (cycle < 11.5) {
+      // Continuous speed curve from 60 km/h to 175 km/h across 2nd -> 3rd -> 4th gear
+      const accelNorm = cycle / 11.5;
+      targetSpd = 60.0 + 115.0 * Math.pow(accelNorm, 0.88);
+
+      // Gear shift points at t = 3.4s (2->3) and t = 7.4s (3->4)
+      let activeGear = 2;
+      if (cycle >= 7.4) activeGear = 4;
+      else if (cycle >= 3.4) activeGear = 3;
+
+      const shift23 = Math.abs(cycle - 3.4) < 0.22;
+      const shift34 = Math.abs(cycle - 7.4) < 0.22;
+      clutch = shift23 || shift34;
+
+      if (shift23) {
+        const u = (cycle - (3.4 - 0.22)) / 0.44;
+        targetRpm = lerp(targetSpd * gearRatios[2], targetSpd * gearRatios[3], u);
+      } else if (shift34) {
+        const u = (cycle - (7.4 - 0.22)) / 0.44;
+        targetRpm = lerp(targetSpd * gearRatios[3], targetSpd * gearRatios[4], u);
+      } else {
+        targetRpm = targetSpd * gearRatios[activeGear];
+      }
+
+      targetThr = clutch ? 8 : 98;
+      targetBrk = 0;
+      targetBoost = clutch ? -0.58 : Math.min(0.0, -0.12 + ((targetRpm - 4000) / 5000) * 0.11);
+      lonG = clutch ? 0.02 : (0.52 - (activeGear - 2) * 0.12);
+      targetSteer = 16 * Math.sin(cycle * 0.8);
+      latG = (targetSteer / 180) * 0.75;
+    } else {
+      // Progressive braking & heel-and-toe downshifts from 175 km/h back to 60 km/h (11.5s -> 18.0s)
+      const bNorm = (cycle - 11.5) / 6.5;
+      // Smooth S-curve deceleration from 175 km/h to 60 km/h
+      const sCurve = 0.5 - 0.5 * Math.cos(bNorm * Math.PI);
+      targetSpd = lerp(175.0, 60.0, sCurve);
+
+      // Downshifts at bNorm = 0.30 (4->3) and bNorm = 0.65 (3->2)
+      let activeGear = 4;
+      if (bNorm >= 0.65) activeGear = 2;
+      else if (bNorm >= 0.30) activeGear = 3;
+
+      const down43 = Math.abs(bNorm - 0.30) < 0.05;
+      const down32 = Math.abs(bNorm - 0.65) < 0.05;
+      clutch = down43 || down32;
+
+      if (down43) {
+        const u = (bNorm - 0.25) / 0.10;
+        const blip = Math.sin(u * Math.PI) * 650;
+        targetRpm = lerp(targetSpd * gearRatios[4], targetSpd * gearRatios[3], u) + blip;
+      } else if (down32) {
+        const u = (bNorm - 0.60) / 0.10;
+        const blip = Math.sin(u * Math.PI) * 700;
+        targetRpm = lerp(targetSpd * gearRatios[3], targetSpd * gearRatios[2], u) + blip;
+      } else {
+        targetRpm = targetSpd * gearRatios[activeGear];
+      }
+
+      targetThr = clutch ? 55 : (bNorm > 0.85 ? lerp(0, 85, (bNorm - 0.85) / 0.15) : 0);
+      targetBrk = bNorm < 0.82 ? (88 * Math.sin((bNorm / 0.82) * Math.PI)) : 0;
+      targetBoost = clutch ? -0.25 : (bNorm > 0.85 ? -0.05 : -0.72);
+      lonG = -(targetBrk / 100) * 1.12 + (targetThr / 100) * 0.35;
+      targetSteer = bNorm > 0.35 ? (115 * Math.sin(((bNorm - 0.35) / 0.65) * Math.PI)) : 0;
+      latG = (targetSteer / 115) * 1.08;
+    }
+    targetCoolant = 90 + 3 * Math.sin(t * 0.25);
+    targetOil = 99 + 4 * Math.sin(t * 0.18);
+    state.iat_c = Math.round(35 + 6 * Math.sin(t * 0.2));
+    state.ign_timing_deg = 12.0 + (targetRpm / 9000.0) * 24.0;
+  } else if (scenario === 'street') {
+    // Continuous 24-second Japanese street driving cycle (Stop -> 1st -> 2nd -> 3rd -> 4th cruise -> gentle braking to stop)
+    const cycle = t % 24.0;
+    if (cycle < 2.2) {
+      // Traffic light stop -> gentle clutch launch preparation
+      const launchPrep = cycle > 1.6;
+      const prepU = launchPrep ? (cycle - 1.6) / 0.6 : 0;
+      clutch = true;
+      targetSpd = 0;
+      targetRpm = lerp(780 + 12 * Math.sin(t * 3.0), 1250, prepU);
+      targetThr = lerp(2, 16, prepU);
+      targetBrk = launchPrep ? lerp(25, 0, prepU) : 25;
+      targetBoost = lerp(-0.66, -0.45, prepU);
+      targetSteer = 0; lonG = 0; latG = 0;
+    } else if (cycle < 18.0) {
+      // Continuous speed profile from 0 km/h (at 2.2s) up to 58 km/h cruise (at 12.0s..18.0s)
+      const driveT = cycle - 2.2; // 0 to 15.8s
+      if (driveT < 9.8) {
+        // Smooth acceleration 0 -> 58 km/h over 9.8 seconds
+        const u = driveT / 9.8;
+        targetSpd = 58.0 * (u - 0.12 * Math.sin(u * Math.PI));
+      } else {
+        // Steady 4th gear street cruise (~58 - 61 km/h)
+        const cU = (driveT - 9.8) / 6.0;
+        targetSpd = 58.0 + 3.0 * Math.sin(cU * Math.PI);
+      }
+
+      // Smooth gear selection based on speed: 1st (0..22 km/h), 2nd (22..38 km/h), 3rd (38..52 km/h), 4th (52+ km/h)
+      let gear = 1;
+      if (targetSpd >= 51.0) gear = 4;
+      else if (targetSpd >= 37.0) gear = 3;
+      else if (targetSpd >= 21.0) gear = 2;
+
+      const s12 = Math.abs(targetSpd - 21.0) < 1.8;
+      const s23 = Math.abs(targetSpd - 37.0) < 1.8;
+      const s34 = Math.abs(targetSpd - 51.0) < 1.8;
+      clutch = s12 || s23 || s34;
+
+      if (s12) {
+        const u = (targetSpd - (21.0 - 1.8)) / 3.6;
+        targetRpm = lerp(targetSpd * gearRatios[1], targetSpd * gearRatios[2], u);
+      } else if (s23) {
+        const u = (targetSpd - (37.0 - 1.8)) / 3.6;
+        targetRpm = lerp(targetSpd * gearRatios[2], targetSpd * gearRatios[3], u);
+      } else if (s34) {
+        const u = (targetSpd - (51.0 - 1.8)) / 3.6;
+        targetRpm = lerp(targetSpd * gearRatios[3], targetSpd * gearRatios[4], u);
+      } else {
+        targetRpm = Math.max(1150, targetSpd * gearRatios[gear]);
+      }
+
+      const isCruising = driveT >= 9.8;
+      targetThr = clutch ? 3 : (isCruising ? 14 : 27);
+      targetBrk = 0;
+      targetBoost = clutch ? -0.58 : (isCruising ? -0.46 : -0.12);
+      lonG = clutch ? 0.01 : (isCruising ? 0.02 : 0.16);
+      targetSteer = (driveT > 3.0 && driveT < 6.5) ? (45 * Math.sin(((driveT - 3.0) / 3.5) * Math.PI)) : (8 * Math.sin(t * 0.7));
+      latG = (targetSteer / 180) * 0.35;
+    } else {
+      // Smooth braking to traffic light stop (18.0s -> 24.0s)
+      const bU = (cycle - 18.0) / 6.0;
+      const decelCurve = 0.5 - 0.5 * Math.cos(Math.min(1, bU / 0.88) * Math.PI);
+      targetSpd = 58.0 * (1.0 - decelCurve);
+
+      if (targetSpd > 34.0) {
+        clutch = false;
+        targetRpm = targetSpd * gearRatios[4];
+      } else if (targetSpd > 30.0) {
+        clutch = true;
+        const u = (34.0 - targetSpd) / 4.0;
+        targetRpm = lerp(targetSpd * gearRatios[4], targetSpd * gearRatios[3], u);
+      } else if (targetSpd > 16.0) {
+        clutch = false;
+        targetRpm = targetSpd * gearRatios[3];
+      } else {
+        clutch = true;
+        targetRpm = lerp(780, 16.0 * gearRatios[3], targetSpd / 16.0);
+      }
+      targetThr = 2;
+      targetBrk = targetSpd > 0.5 ? (26 * Math.sin((bU / 0.88) * Math.PI)) : 25;
+      targetBoost = targetSpd > 16.0 ? -0.70 : -0.66;
+      lonG = targetSpd > 0.5 ? -0.20 : 0;
+      targetSteer = 0; latG = 0;
+    }
+    targetCoolant = 88 + 1.2 * Math.sin(t * 0.15);
+    targetOil = 92 + 1.5 * Math.sin(t * 0.12);
+    state.iat_c = Math.round(32 + 2 * Math.sin(t * 0.1));
+    state.ign_timing_deg = 22.5;
+  } else if (scenario === 'idle') {
+    clutch = false;
+    targetRpm = 820 + 15 * Math.sin(t * 3.0);
+    targetSpd = 0; targetThr = 2; targetBrk = 18; targetBoost = -0.66;
+    targetSteer = 0; lonG = 0; latG = 0; targetCoolant = 88; targetOil = 90;
+  } else if (scenario === 'warn') {
+    clutch = false;
+    targetRpm = 8750 + 80 * Math.sin(t * 6.0);
+    targetSpd = targetRpm / gearRatios[3];
+    targetThr = 100; targetBrk = 0; targetBoost = 0.0;
+    targetSteer = 95; lonG = 0.45; latG = 1.12; targetCoolant = 107; targetOil = 128;
+  } else {
+    targetRpm = parseFloat(document.getElementById('slRpm').value);
+    targetSpd = parseFloat(document.getElementById('slSpd').value);
+    targetBoost = parseFloat(document.getElementById('slBoost').value);
+    targetSteer = parseFloat(document.getElementById('slSteer').value);
+    targetThr = parseFloat(document.getElementById('slAccel').value);
+    targetBrk = parseFloat(document.getElementById('slBrake').value);
+    targetCoolant = parseFloat(document.getElementById('slCoolant').value);
+    targetOil = parseFloat(document.getElementById('slOil').value);
+    lonG = (targetThr / 100) * 0.5 - (targetBrk / 100) * 1.1;
+    latG = (targetSteer / 180) * 1.1;
+  }
+
+  // Apply Defi Stepping-Motor Low-Pass Damping so needles & bars never teleport or jitter
+  if (!smoothPhys.initialized) {
+    smoothPhys.initialized = true;
+    smoothPhys.rpm = targetRpm; smoothPhys.spd = targetSpd; smoothPhys.boost = targetBoost;
+    smoothPhys.thr = targetThr; smoothPhys.brk = targetBrk; smoothPhys.steer = targetSteer;
+    smoothPhys.cool = targetCoolant; smoothPhys.oil = targetOil;
+    smoothPhys.lonG = lonG; smoothPhys.latG = latG;
+  } else {
+    const alphaFast = 0.22; // Stepping motor response (~60Hz)
+    const alphaSlow = 0.10; // Thermal & chassis inertia
+    smoothPhys.rpm   += (targetRpm - smoothPhys.rpm) * alphaFast;
+    smoothPhys.spd   += (targetSpd - smoothPhys.spd) * alphaFast;
+    smoothPhys.boost += (targetBoost - smoothPhys.boost) * alphaFast;
+    smoothPhys.thr   += (targetThr - smoothPhys.thr) * alphaFast;
+    smoothPhys.brk   += (targetBrk - smoothPhys.brk) * alphaFast;
+    smoothPhys.steer += (targetSteer - smoothPhys.steer) * alphaFast;
+    smoothPhys.cool  += (targetCoolant - smoothPhys.cool) * alphaSlow;
+    smoothPhys.oil   += (targetOil - smoothPhys.oil) * alphaSlow;
+    smoothPhys.lonG  += (lonG - smoothPhys.lonG) * alphaFast;
+    smoothPhys.latG  += (latG - smoothPhys.latG) * alphaFast;
+  }
+
+  if (scenario !== 'manual') {
+    syncSliders(smoothPhys.rpm, smoothPhys.spd, smoothPhys.boost, smoothPhys.steer, smoothPhys.thr, smoothPhys.brk, smoothPhys.cool, smoothPhys.oil);
+  }
+
+  const rawRpm = Math.max(0, Math.round(smoothPhys.rpm * 4));
+  const rawSpd = Math.max(0, Math.round(smoothPhys.spd * 100 + 10000));
+  const rawThr = Math.min(200, Math.max(0, Math.round(smoothPhys.thr * 2)));
+  decodeR56CanFrame(0x201, [(rawRpm >> 8) & 0xFF, rawRpm & 0xFF, 0, 0, (rawSpd >> 8) & 0xFF, rawSpd & 0xFF, rawThr, 0], nowMs);
+
+  decodeR56CanFrame(0x231, [clutch ? 0x08 : 0x00, 0, 0, 0, 0, 0, 0, 0], nowMs);
+
+  const bLon = Math.min(255, Math.max(0, Math.round(128 + smoothPhys.lonG / 0.02)));
+  const bLat = Math.min(255, Math.max(0, Math.round(128 + smoothPhys.latG / 0.02)));
+  decodeR56CanFrame(0x075, [0, 0, bLon, bLat, 0, 0x80, 0, 0], nowMs);
+
+  const rawBrk = Math.min(254, Math.max(0, Math.round((smoothPhys.brk / 100) * 254)));
+  decodeR56CanFrame(0x076, [Math.abs(smoothPhys.latG) > 1.05 ? 0x04 : 0x00, 0, 0, 0, 0, 0, rawBrk, 0], nowMs);
+
+  let rawSteer = Math.round(smoothPhys.steer * 10.0);
+  if (rawSteer < 0) rawSteer += 0x10000;
+  decodeR56CanFrame(0x4B1, [(rawSteer >> 8) & 0xFF, rawSteer & 0xFF, 0, 0, 0, 0, 0, 0], nowMs);
+
+  const diff = (smoothPhys.steer / 180.0) * 5.2;
+  const spinFL = (smoothPhys.thr > 85 && smoothPhys.steer > 40) ? 5.8 : 0;
+  const spinFR = (smoothPhys.thr > 85 && smoothPhys.steer < -40) ? 5.8 : 0;
+  const lockRear = (smoothPhys.brk > 75) ? -4.2 : 0;
+  const fl = Math.max(0, smoothPhys.spd - diff + spinFL);
+  const fr = Math.max(0, smoothPhys.spd + diff + spinFR);
+  const rl = Math.max(0, smoothPhys.spd - diff * 0.85 + lockRear);
+  const rr = Math.max(0, smoothPhys.spd + diff * 0.85 + lockRear);
+  const rFL = Math.round(fl * 100 + 10000), rFR = Math.round(fr * 100 + 10000), rRL = Math.round(rl * 100 + 10000), rRR = Math.round(rr * 100 + 10000);
+  decodeR56CanFrame(0x4B0, [rFL >> 8, rFL & 0xFF, rFR >> 8, rFR & 0xFF, rRL >> 8, rRL & 0xFF, rRR >> 8, rRR & 0xFF], nowMs);
+
+  decodeR56CanFrame(0x420, [Math.round(smoothPhys.cool + 40), Math.round(smoothPhys.oil + 40), 0x00, 0x00, 0x01, 0, 0, 0], nowMs);
+  const mapKpa = Math.min(255, Math.max(15, Math.round(state.baro_kpa + smoothPhys.boost * 100)));
+  decodeR56CanFrame(0x7E8, [0x03, 0x41, 0x0B, mapKpa, 0, 0, 0, 0], nowMs);
+  // Keep smooth floating-point boost & temperatures so analog needle doesn't step by 1 kPa / 1°C increments
+  state.boost_bar = smoothPhys.boost;
+  state.coolant_c = smoothPhys.cool;
+  state.oil_c     = smoothPhys.oil;
+
+  gTrail.push({ lat: state.lat_g, lon: state.lon_g });
+  if (gTrail.length > 35) gTrail.shift();
+
+  // Record 10Hz sparkline history for background trend lines
+  if (nowMs - lastHistoryPushMs >= 100) {
+    lastHistoryPushMs = nowMs;
+    SENSOR_CATALOG.forEach((spec, idx) => {
+      sensorHistory[idx].push(spec.getVal(state));
+      if (sensorHistory[idx].length > 50) sensorHistory[idx].shift();
+    });
+  }
+
+  if (state.sd_recording && (nowMs - lastSdLogMs >= 50)) {
+    lastSdLogMs = nowMs;
+    recordedLogObjects.push({
+      ts: Math.round(nowMs), gear: state.gear_char, rpm: state.rpm, spd: state.speed_kmh,
+      boost: state.boost_bar, map: state.map_kpa, thr: state.throttle_pct, brk: state.brake_pct,
+      clutch: state.clutch_pressed ? 1 : 0, steer: state.steering_deg, latG: state.lat_g, lonG: state.lon_g,
+      yaw: state.yaw_rate_dps, fl: state.wheel_fl_kmh, fr: state.wheel_fr_kmh, rl: state.wheel_rl_kmh, rr: state.wheel_rr_kmh,
+      cool: state.coolant_c, oil: state.oil_c, iat: state.iat_c, ign: state.ign_timing_deg, batt: state.battery_v
+    });
+    if (recordedLogObjects.length > 4000) recordedLogObjects.shift();
+    document.getElementById('slPlayback').max = Math.max(0, recordedLogObjects.length - 1);
+    document.getElementById('slPlayback').value = recordedLogObjects.length - 1;
+    document.getElementById('lblPlayPos').textContent = `${recordedLogObjects.length} rows`;
+  }
+
+  updateLabels();
+}
+
+function getRowValForSensor(r, key) {
+  switch (key) {
+    case 'rpm': return r.rpm;
+    case 'boost': return r.boost;
+    case 'accel': return r.thr;
+    case 'brake': return r.brk;
+    case 'water': return r.cool;
+    case 'oil': return r.oil;
+    case 'iat': return r.iat;
+    case 'speed': return r.spd;
+    case 'steer': return r.steer;
+    case 'lat_g': return Math.abs(r.latG);
+    case 'lon_g': return Math.abs(r.lonG);
+    case 'torque': return Math.max(0, (r.thr / 100) * 260);
+    case 'ign': return r.ign;
+    case 'map': return r.map;
+    case 'batt': return r.batt;
+    case 'slip': return Math.abs(Math.max(r.fl, r.fr) - Math.min(r.rl, r.rr));
+    default: return 0;
+  }
+}
+
+function applyPlaybackRow(r) {
+  if (!r) return;
+  state.gear_char = r.gear; state.rpm = r.rpm; state.speed_kmh = r.spd;
+  state.boost_bar = r.boost; state.map_kpa = r.map; state.throttle_pct = r.thr;
+  state.brake_pct = r.brk; state.clutch_pressed = r.clutch === 1; state.steering_deg = r.steer;
+  state.lat_g = r.latG; state.lon_g = r.lonG; state.wheel_fl_kmh = r.fl; state.wheel_fr_kmh = r.fr;
+  state.wheel_rl_kmh = r.rl; state.wheel_rr_kmh = r.rr; state.coolant_c = r.cool;
+  state.oil_c = r.oil; state.iat_c = r.iat; state.ign_timing_deg = r.ign; state.battery_v = r.batt;
+
+  // Rebuild transition graph history window up to current playbackIndex so past trajectory is visible when scrubbing/playing
+  if (recordedLogObjects.length > 0) {
+    const startIdx = Math.max(0, playbackIndex - 50);
+    SENSOR_CATALOG.forEach((spec, sIdx) => {
+      const hist = [];
+      for (let k = startIdx; k <= playbackIndex; k += 1) {
+        hist.push(getRowValForSensor(recordedLogObjects[k], spec.key));
+      }
+      sensorHistory[sIdx] = hist;
+    });
+  }
+  updateLabels();
+}
+
+function togglePlaybackMode() {
+  if (recordedLogObjects.length === 0) {
+    alert('再生するログがまだありません！数秒間記録してから押してください。');
+    return;
+  }
+  state.playback_mode = !state.playback_mode;
+  if (state.playback_mode) { state.sd_recording = false; playbackIndex = 0; }
+  document.getElementById('btnPlayToggle').textContent = state.playback_mode ? '⏹ 再生停止 (ライブへ戻る)' : '▶ 再生 / 停止';
+}
+
+function onScrubPlayback() {
+  if (recordedLogObjects.length === 0) return;
+  state.playback_mode = true; state.sd_recording = false;
+  playbackIndex = parseInt(document.getElementById('slPlayback').value, 10);
+  applyPlaybackRow(recordedLogObjects[playbackIndex]);
+  document.getElementById('lblPlayPos').textContent = `${playbackIndex + 1} / ${recordedLogObjects.length}`;
+  document.getElementById('btnPlayToggle').textContent = '⏹ 再生停止 (ライブへ戻る)';
+}
+
+function downloadSimulatedCsv() {
+  if (recordedLogObjects.length === 0) { alert('記録されたデータがありません。'); return; }
+  const lines = [CSV_HEADER];
+  recordedLogObjects.forEach(r => {
+    lines.push(`${r.ts},${r.gear},${Math.round(r.rpm)},${r.spd.toFixed(1)},${r.boost.toFixed(2)},${r.map.toFixed(1)},${r.thr.toFixed(1)},${r.brk.toFixed(1)},${r.clutch},${r.steer.toFixed(1)},${r.latG.toFixed(2)},${r.lonG.toFixed(2)},${r.yaw.toFixed(1)},${r.fl.toFixed(1)},${r.fr.toFixed(1)},${r.rl.toFixed(1)},${r.rr.toFixed(1)},${r.cool.toFixed(1)},${r.oil.toFixed(1)},${r.iat.toFixed(1)},${r.ign.toFixed(1)},${r.batt.toFixed(2)}`);
+  });
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'r56_circuit_telemetry_001.csv'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function loadCsvFile(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const lines = e.target.result.trim().split(/\r?\n/);
+    if (lines.length < 2) return;
+    recordedLogObjects = [];
+
+    // Check if it's a Raw CAN Log (r56_can_raw_*.csv)
+    if (lines[0].includes('can_id')) {
+      let curState = {
+        gear: 'N', rpm: 0, spd: 0, boost: 0, map: 101.3,
+        thr: 0, brk: 0, clutch: 0, steer: 0, latG: 0, lonG: 0,
+        yaw: 0, fl: 0, fr: 0, rl: 0, rr: 0,
+        cool: 70, oil: 70, iat: 20, ign: 10, batt: 14.0, baro: 101.3
+      };
+      let lastSampleMs = -1, prevSpd = 0, prevSpdMs = 0;
+
+      for (let i = 1; i < lines.length; i++) {
+        const c = lines[i].split(',');
+        if (c.length < 4) continue;
+        const ts = parseInt(c[0], 10);
+        const cid = c[1].toUpperCase();
+        const dlc = parseInt(c[2], 10);
+        const data = [];
+        for (let b = 0; b < dlc; b++) data.push(parseInt(c[3 + b], 16) || 0);
+
+        if (cid === '0X7E8' && data.length >= 3 && data[1] === 0x41) {
+          const pid = data[2];
+          if (pid === 0x0C && data.length >= 5) {
+            curState.rpm = ((data[3] << 8) | data[4]) * 0.25;
+          } else if (pid === 0x0D && data.length >= 4) {
+            const newSpd = data[3];
+            if (prevSpdMs > 0 && ts > prevSpdMs && (ts - prevSpdMs) < 1000) {
+              const dt = (ts - prevSpdMs) * 0.001;
+              const dv = (newSpd - prevSpd) / 3.6;
+              const g = (dv / dt) / 9.80665;
+              if (g > -2.0 && g < 2.0) curState.lonG = curState.lonG * 0.5 + g * 0.5;
+            }
+            prevSpdMs = ts; prevSpd = newSpd;
+            curState.spd = newSpd;
+            curState.fl = newSpd; curState.fr = newSpd; curState.rl = newSpd; curState.rr = newSpd;
+          } else if (pid === 0x0B && data.length >= 4) {
+            curState.map = data[3];
+            curState.boost = (curState.map - curState.baro) * 0.01;
+          } else if (pid === 0x11 && data.length >= 4) {
+            curState.thr = (data[3] * 100) / 255;
+          } else if (pid === 0x05 && data.length >= 4) {
+            curState.cool = data[3] - 40;
+            if (curState.oil <= 25) curState.oil = curState.cool;
+          } else if (pid === 0x5C && data.length >= 4) {
+            curState.oil = data[3] - 40;
+          } else if (pid === 0x0F && data.length >= 4) {
+            curState.iat = data[3] - 40;
+          } else if (pid === 0x0E && data.length >= 4) {
+            curState.ign = (data[3] * 0.5) - 64;
+          } else if (pid === 0x42 && data.length >= 5) {
+            const mv = (data[3] << 8) | data[4];
+            if (mv > 5000 && mv < 20000) curState.batt = mv * 0.001;
+          } else if (pid === 0x33 && data.length >= 4) {
+            curState.baro = data[3];
+          }
+
+          // Gear estimation from RPM & Speed
+          if (curState.spd >= 8.0 && curState.rpm >= 900.0) {
+            const ratio = curState.rpm / curState.spd;
+            if (ratio >= 95.0 && ratio <= 135.0) curState.gear = '1';
+            else if (ratio >= 58.0 && ratio <= 82.0) curState.gear = '2';
+            else if (ratio >= 40.0 && ratio <= 52.0) curState.gear = '3';
+            else if (ratio >= 31.0 && ratio <= 38.0) curState.gear = '4';
+            else if (ratio >= 26.0 && ratio <= 30.5) curState.gear = '5';
+            else if (ratio >= 21.0 && ratio <= 25.5) curState.gear = '6';
+            else curState.gear = 'N';
+          } else {
+            curState.gear = 'N';
+          }
+        }
+
+        // Resample at 50ms interval (20Hz)
+        if (lastSampleMs < 0 || (ts - lastSampleMs >= 50)) {
+          lastSampleMs = ts;
+          recordedLogObjects.push({
+            ts, gear: curState.gear, rpm: curState.rpm, spd: curState.spd,
+            boost: curState.boost, map: curState.map, thr: curState.thr, brk: curState.brk,
+            clutch: curState.clutch, steer: curState.steer, latG: curState.latG, lonG: curState.lonG,
+            yaw: curState.yaw, fl: curState.fl, fr: curState.fr, rl: curState.rl, rr: curState.rr,
+            cool: curState.cool, oil: curState.oil, iat: curState.iat, ign: curState.ign, batt: curState.batt
+          });
+        }
+      }
+    } else {
+      // Standard decoded telemetry CSV (r56_telemetry_*.csv)
+      for (let i = 1; i < lines.length; i++) {
+        const c = lines[i].split(',');
+        if (c.length < 20) continue;
+        recordedLogObjects.push({
+          ts: parseFloat(c[0]), gear: c[1], rpm: parseFloat(c[2]), spd: parseFloat(c[3]),
+          boost: parseFloat(c[4]), map: parseFloat(c[5]), thr: parseFloat(c[6]), brk: parseFloat(c[7]),
+          clutch: parseInt(c[8], 10), steer: parseFloat(c[9]), latG: parseFloat(c[10]), lonG: parseFloat(c[11]),
+          yaw: parseFloat(c[12]), fl: parseFloat(c[13]), fr: parseFloat(c[14]), rl: parseFloat(c[15]), rr: parseFloat(c[16]),
+          cool: parseFloat(c[17]), oil: parseFloat(c[18]), iat: parseFloat(c[19]), ign: parseFloat(c[20] || 12), batt: parseFloat(c[21] || 14.1)
+        });
+      }
+    }
+    if (recordedLogObjects.length > 0) {
+      state.playback_mode = true; state.sd_recording = false; playbackIndex = 0;
+      document.getElementById('slPlayback').max = recordedLogObjects.length - 1;
+      document.getElementById('btnPlayToggle').textContent = '⏹ 再生停止 (ライブへ戻る)';
+    }
+  };
+  reader.readAsText(file);
+}
+
+function updateLabels() {
+  document.getElementById('lblRpm').textContent = `${Math.round(state.rpm)} rpm`;
+  document.getElementById('lblSpd').textContent = `${Math.round(state.speed_kmh)} km/h`;
+  document.getElementById('lblBoost').textContent = `${state.boost_bar >= 0 ? '+' : ''}${state.boost_bar.toFixed(2)} bar`;
+  document.getElementById('lblSteer').textContent = `${state.steering_deg >= 0 ? '+' : ''}${Math.round(state.steering_deg)}°`;
+  document.getElementById('lblAccel').textContent = `${Math.round(state.throttle_pct)} %`;
+  document.getElementById('lblBrake').textContent = `${Math.round(state.brake_pct)} %`;
+  document.getElementById('lblCoolant').textContent = `${Math.round(state.coolant_c)} °C`;
+  document.getElementById('lblOil').textContent = `${Math.round(state.oil_c)} °C`;
+}
+
+function syncSliders(rpm, spd, boost, steer, thr, brk, cool, oil) {
+  document.getElementById('slRpm').value = Math.round(rpm);
+  document.getElementById('slSpd').value = Math.round(spd);
+  document.getElementById('slBoost').value = boost.toFixed(2);
+  document.getElementById('slSteer').value = Math.round(steer);
+  document.getElementById('slAccel').value = Math.round(thr);
+  document.getElementById('slBrake').value = Math.round(brk);
+  document.getElementById('slCoolant').value = Math.round(cool);
+  document.getElementById('slOil').value = Math.round(oil);
+}
+
+function setScenario(mode) {
+  scenario = mode;
+  state.playback_mode = false;
+  ['btnAuto', 'btnStreet', 'btnIdle', 'btnWarn', 'btnManual'].forEach(id => document.getElementById(id).classList.remove('active'));
+  const map = { auto: 'btnAuto', street: 'btnStreet', idle: 'btnIdle', warn: 'btnWarn', manual: 'btnManual' };
+  document.getElementById(map[mode]).classList.add('active');
+}
+
+function onManualSlide() {
+  if (scenario !== 'manual') setScenario('manual');
+}
+
+function roundRect(x, y, w, h, r, fill, stroke, lineW = 2) {
+  const prevFill = ctx.fillStyle;
+  const prevStroke = ctx.strokeStyle;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
+  ctx.fillStyle = prevFill;
+  ctx.strokeStyle = prevStroke;
+}
+
+// ============================================================================
+// Pro Motorsport Top Bar: Refined Shift Cluster + Master Warning + Muted Dock
+// ============================================================================
+function drawHeaderAndFooter(nowMs) {
+  // 1. Vehicle / CAN Status (Left: x=24..240)
+  ctx.font = '13px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.textAlign = 'left';
+  ctx.fillText('MAZDA RX-8  SE3P', 24, 23);
+
+  // Live CAN sync dot
+  const dotCol = state.sim_mode ? UI_PALETTE.textDim : (state.playback_mode ? UI_PALETTE.accentWarn : UI_PALETTE.accelGreen);
+  ctx.beginPath();
+  ctx.arc(148, 19, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = dotCol;
+  ctx.fill();
+
+  // 2. Refined Center-Converging Shift Lights (16 LEDs: 8 pairs converging to center x=400)
+  const pairCount = 8;
+  const totalSegs = pairCount * 2;
+  const segW = 12, segGap = 4;
+  const clusterW = totalSegs * segW + (totalSegs - 1) * segGap;
+  const startX = Math.round((800 - clusterW) / 2); // 274
+
+  // Tailored for Base AT chassis converted to 6MT: AT PCM Rev Limit ~7500rpm
+  const effShiftRpm = (state.coolant_c < 70) ? 5500 : 7200;
+  const effStartRpm = (state.coolant_c < 70) ? 4800 : 5800;
+  const shiftNorm = Math.max(0, Math.min(1, (state.rpm - effStartRpm) / (effShiftRpm - effStartRpm)));
+  const activePairs = ceremonyActive ? Math.round((state.rpm / 9000) * pairCount) : Math.round(shiftNorm * pairCount);
+  const flashAll = (state.rpm >= effShiftRpm) && (Math.floor(nowMs / 70) % 2 === 0);
+
+  for (let i = 0; i < totalSegs; i++) {
+    const distFromEdge = (i < pairCount) ? i : (totalSegs - 1 - i);
+    const isLit = distFromEdge < activePairs;
+    let activeCol = UI_PALETTE.accentWarn;
+    if (distFromEdge >= 5 || flashAll) activeCol = UI_PALETTE.accentCrit;
+    const col = (isLit || flashAll) ? activeCol : UI_PALETTE.barTrack;
+    roundRect(startX + i * (segW + segGap), 9, segW, 18, 3, col, null);
+  }
+
+  // Master Warning Supervisor Overlay (RX-8 13B-MSP Thresholds)
+  let critMsg = null;
+  if (state.coolant_c >= 105) critMsg = `⚠ WARNING: COOLANT ${Math.round(state.coolant_c)}°C`;
+  else if (state.oil_c >= 125) critMsg = `⚠ WARNING: OIL TEMP ${Math.round(state.oil_c)}°C`;
+  else if (state.coolant_c < 70 && state.rpm >= 7000) critMsg = `⚠ COLD ENGINE REV LIMIT 7000`;
+
+  if (critMsg && (Math.floor(nowMs / 180) % 2 === 0)) {
+    roundRect(220, 5, 360, 26, 6, UI_PALETTE.accentCrit, null);
+    ctx.fillStyle = UI_PALETTE.textPrimary;
+    ctx.font = 'bold 13px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(critMsg, 400, 22);
+    ctx.textAlign = 'left';
+  }
+
+  // 3. Top-Right Gear Indicator + Speed Capsule
+  const isShiftRed = (state.rpm >= R56_SHIFT_RPM_RED_FLASH);
+  const gearBorder = isShiftRed ? UI_PALETTE.accentCrit : (state.clutch_pressed ? UI_PALETTE.textDim : UI_PALETTE.cardBorder);
+  roundRect(644, 6, 132, 26, 6, UI_PALETTE.cardBg, gearBorder, 1.2);
+  ctx.fillStyle = isShiftRed ? UI_PALETTE.accentCrit : UI_PALETTE.textPrimary;
+  ctx.font = 'bold 15px Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`[${state.gear_char}] ${Math.round(state.speed_kmh).toString().padStart(3, ' ')}`, 696, 23);
+  ctx.font = '11px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText('km/h', 752, 23);
+  ctx.textAlign = 'left';
+
+  // 4. Bottom Dock Navigation Bar (y=418..468, h=50)
+  const modeTitles = [
+    '[1: STREET 1]',
+    '[2: STREET 2]',
+    '[3: SPORT]',
+    '[4: ANALOG]',
+    '[5: CHASSIS]',
+    '[6: CAN]'
+  ];
+  ctx.font = 'bold 15px "Segoe UI", Consolas, sans-serif';
+  ctx.textAlign = 'center';
+
+  const dockXs = [22, 214, 406, 598];
+  const dockW = 180, dockH = 50, dockY = 418;
+
+  // Button 1: Mode
+  roundRect(dockXs[0], dockY, dockW, dockH, 8, UI_PALETTE.cardBg, UI_PALETTE.accentNormal, 1.2);
+  ctx.fillStyle = UI_PALETTE.textPrimary;
+  ctx.fillText(modeTitles[currentModeIdx], dockXs[0] + dockW / 2, dockY + 31);
+
+  // Button 2: Reset
+  roundRect(dockXs[1], dockY, dockW, dockH, 8, UI_PALETTE.cardBg, UI_PALETTE.cardBorder, 1.0);
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText('PEAK RESET', dockXs[1] + dockW / 2, dockY + 31);
+
+  // Button 3: Playback
+  roundRect(dockXs[2], dockY, dockW, dockH, 8, UI_PALETTE.cardBg, state.playback_mode ? UI_PALETTE.accentWarn : UI_PALETTE.cardBorder, 1.2);
+  ctx.fillStyle = state.playback_mode ? UI_PALETTE.accentWarn : UI_PALETTE.textMuted;
+  ctx.fillText(state.playback_mode ? `▶ PLAY (${playbackIndex + 1})` : 'PLAYBACK', dockXs[2] + dockW / 2, dockY + 31);
+
+  // Button 4: SD Log
+  roundRect(dockXs[3], dockY, dockW, dockH, 8, UI_PALETTE.cardBg, state.sd_recording ? UI_PALETTE.accentCrit : UI_PALETTE.cardBorder, 1.2);
+  ctx.fillStyle = state.sd_recording ? UI_PALETTE.accentCrit : UI_PALETTE.textPrimary;
+  ctx.fillText(state.sd_recording ? `● REC: ${recordedLogObjects.length}` : 'SD LOG: REC', dockXs[3] + dockW / 2, dockY + 31);
+
+  ctx.textAlign = 'left';
+}
+
+// ============================================================================
+// Authentic 7-Segment LED Display Renderer (for 3-Dial Gauges & Digital Readouts)
+// Matches the glowing 7-segment automotive pod gauges in the reference photo
+// ============================================================================
+const SEG7_MAP = {
+  '0': 0b0111111,
+  '1': 0b0000110,
+  '2': 0b1011011,
+  '3': 0b1001111,
+  '4': 0b1100110,
+  '5': 0b1101101,
+  '6': 0b1111101,
+  '7': 0b0000111,
+  '8': 0b1111111,
+  '9': 0b1101111,
+  '-': 0b1000000,
+  ' ': 0b0000000
+};
+
+function drawHSegPoly(x, y, len, thick, slant, col) {
+  const r = thick * 0.5;
+  const sx0 = y * slant;
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(x + r - sx0, y);
+  ctx.lineTo(x + len - r - sx0, y);
+  ctx.lineTo(x + len - sx0, y + r);
+  ctx.lineTo(x + len - r - sx0, y + thick);
+  ctx.lineTo(x + r - sx0, y + thick);
+  ctx.lineTo(x - sx0, y + r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawVSegPoly(x, y, len, thick, slant, col) {
+  const r = thick * 0.5;
+  const topSlant = y * slant;
+  const midTopSlant = (y + r) * slant;
+  const midBotSlant = (y + len - r) * slant;
+  const botSlant = (y + len) * slant;
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(x + r - topSlant, y);
+  ctx.lineTo(x + thick - midTopSlant, y + r);
+  ctx.lineTo(x + thick - midBotSlant, y + len - r);
+  ctx.lineTo(x + r - botSlant, y + len);
+  ctx.lineTo(x - midBotSlant, y + len - r);
+  ctx.lineTo(x - midTopSlant, y + r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function draw7SegDigit(x, y, w, h, ch, activeCol, ghostCol) {
+  const t = Math.max(2.6, w * 0.21);
+  const slant = 0.08; // Subtle italic automotive LED slant
+  const halfH = h * 0.5;
+  const segMask = SEG7_MAP[ch] !== undefined ? SEG7_MAP[ch] : 0;
+  const pad = 1.0;
+
+  ctx.save();
+  ctx.translate(x + h * slant * 0.5, y);
+
+  const segs = [
+    // 0: A (top horizontal)
+    { type: 'h', sx: pad, sy: 0, len: w - pad * 2 },
+    // 1: B (top-right vertical)
+    { type: 'v', sx: w - t, sy: pad, len: halfH - pad * 1.5 },
+    // 2: C (bottom-right vertical)
+    { type: 'v', sx: w - t, sy: halfH + pad * 0.5, len: halfH - pad * 1.5 },
+    // 3: D (bottom horizontal)
+    { type: 'h', sx: pad, sy: h - t, len: w - pad * 2 },
+    // 4: E (bottom-left vertical)
+    { type: 'v', sx: 0, sy: halfH + pad * 0.5, len: halfH - pad * 1.5 },
+    // 5: F (top-left vertical)
+    { type: 'v', sx: 0, sy: pad, len: halfH - pad * 1.5 },
+    // 6: G (middle horizontal)
+    { type: 'h', sx: pad, sy: halfH - t * 0.5, len: w - pad * 2 }
+  ];
+
+  // Draw unlit ghost segments first
+  if (ghostCol) {
+    for (let i = 0; i < 7; i++) {
+      if ((segMask & (1 << i)) === 0) {
+        const s = segs[i];
+        if (s.type === 'h') drawHSegPoly(s.sx, s.sy, s.len, t, slant, ghostCol);
+        else drawVSegPoly(s.sx, s.sy, s.len, t, slant, ghostCol);
+      }
+    }
+  }
+
+  // Draw lit active segments with subtle LED glow
+  ctx.shadowColor = activeCol;
+  ctx.shadowBlur = 6;
+  for (let i = 0; i < 7; i++) {
+    if ((segMask & (1 << i)) !== 0) {
+      const s = segs[i];
+      if (s.type === 'h') drawHSegPoly(s.sx, s.sy, s.len, t, slant, activeCol);
+      else drawVSegPoly(s.sx, s.sy, s.len, t, slant, activeCol);
+    }
+  }
+  ctx.shadowBlur = 0;
+  ctx.restore();
+}
+
+// Render a multi-digit 7-segment string centered around (cx, cy) with optional unit label on the right
+function draw7SegReadout(cx, cy, str, unitStr, digitW, digitH, activeCol, ghostCol, unitCol) {
+  // Parse characters and attach decimal point '.' to the preceding digit cell
+  const tokens = [];
+  for (let i = 0; i < str.length; i++) {
+    const c = str[i];
+    if (c === '.') {
+      if (tokens.length > 0) tokens[tokens.length - 1].dot = true;
+    } else if (c === '+') {
+      // Skip explicit '+' on 7-seg (just like real Defi/Depo 7-seg boost gauges show "1.20" and "-0.65")
+    } else {
+      tokens.push({ ch: c, dot: false });
+    }
+  }
+
+  const gap = Math.round(digitW * 0.30);
+  const dotSpace = Math.round(digitW * 0.22);
+  let totalDigitsW = 0;
+  tokens.forEach((tk, idx) => {
+    totalDigitsW += digitW + (tk.dot ? dotSpace : 0) + (idx < tokens.length - 1 ? gap : 0);
+  });
+
+  ctx.font = 'bold 12px "Segoe UI", Consolas, sans-serif';
+  const unitW = unitStr ? (ctx.measureText(unitStr).width + 6) : 0;
+  const startX = cx - (totalDigitsW + unitW * 0.65) * 0.5;
+  const topY = cy - digitH * 0.5;
+
+  let curX = startX;
+  tokens.forEach((tk) => {
+    draw7SegDigit(curX, topY, digitW, digitH, tk.ch, activeCol, ghostCol);
+    curX += digitW;
+    if (tk.dot) {
+      ctx.save();
+      ctx.fillStyle = activeCol;
+      ctx.shadowColor = activeCol;
+      ctx.shadowBlur = 5;
+      ctx.beginPath();
+      ctx.arc(curX + dotSpace * 0.45, topY + digitH - 2.2, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      curX += dotSpace;
+    } else if (ghostCol) {
+      ctx.fillStyle = ghostCol;
+      ctx.beginPath();
+      ctx.arc(curX + gap * 0.45, topY + digitH - 2.2, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    curX += gap;
+  });
+
+  if (unitStr) {
+    ctx.font = 'bold 12px "Segoe UI", Consolas, sans-serif';
+    ctx.fillStyle = unitCol || activeCol;
+    ctx.textAlign = 'left';
+    ctx.fillText(unitStr, curX - gap + 5, topY + digitH - 1);
+  }
+}
+
+// Helper: convert hex color to rgba(r,g,b,a)
+function hexToRgba(hex, alpha) {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.substring(0, 2), 16) || 200;
+  const g = parseInt(h.substring(2, 4), 16) || 210;
+  const b = parseInt(h.substring(4, 6), 16) || 225;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// ============================================================================
+// Render a Matrix Cell with Semantic Color Coding & Historical Transition Graph
+// ============================================================================
+function drawSensorMatrixCell(x, y, w, h, sensorIdx) {
+  const spec = SENSOR_CATALOG[sensorIdx] || SENSOR_CATALOG[0];
+  const curVal = spec.getVal(state);
+  const peakVal = spec.getPeak(state);
+  const valStr = spec.fmtVal(curVal);
+  const peakStr = spec.fmtPeak(peakVal);
+
+  const isCrit = spec.hasFaultWarn && (curVal >= spec.crit || (spec.key === 'batt' && curVal < 12.0));
+  const isWarn = spec.hasFaultWarn && !isCrit && (curVal >= spec.warn);
+  const themeCol = spec.themeCol || UI_PALETTE.accentNormal;
+  const activeCol = isCrit ? UI_PALETTE.accentCrit : (isWarn ? UI_PALETTE.accentWarn : themeCol);
+  const borderCol = isCrit ? UI_PALETTE.accentCrit : (isWarn ? UI_PALETTE.accentWarn : UI_PALETTE.cardBorder);
+
+  // 1. Sleek Card Container + Left Semantic Color Identity Pill
+  roundRect(x, y, w, h, 8, UI_PALETTE.cardBg, borderCol, isCrit || isWarn ? 1.8 : 1.0);
+  roundRect(x + 5, y + 10, 4, h - 20, 2, activeCol, null);
+
+  // 2. Left Column: Sensor Title (Colored for instant Water vs Oil identification!), Peak & Hero Value
+  ctx.font = 'bold 12px Consolas, monospace';
+  ctx.fillStyle = activeCol;
+  ctx.textAlign = 'left';
+  ctx.fillText(spec.shortName || spec.title, x + 15, y + 21);
+
+  ctx.font = '11px Consolas, monospace';
+  ctx.fillStyle = isCrit ? UI_PALETTE.accentCrit : (isWarn ? UI_PALETTE.accentWarn : UI_PALETTE.textMuted);
+  ctx.fillText(peakStr, x + 15, y + 35);
+
+  // Hero Numeric Readout (Left side)
+  ctx.font = 'bold 31px Consolas, monospace';
+  // For Water Temp (Blue) & Oil Temp (Amber-Orange), tint the readout or keep crisp high-contrast with colored unit
+  const numCol = isCrit ? UI_PALETTE.accentCrit : (isWarn ? UI_PALETTE.accentWarn : ((spec.key === 'water' || spec.key === 'oil') ? activeCol : UI_PALETTE.textPrimary));
+  ctx.fillStyle = numCol;
+  ctx.fillText(valStr, x + 15, y + 68);
+
+  const valW = ctx.measureText(valStr).width;
+  ctx.font = 'bold 13px Consolas, monospace';
+  ctx.fillStyle = activeCol;
+  ctx.fillText(spec.unit, x + 19 + valW, y + 68);
+
+  // 3. Right Column: Historical Transition Graph (過去データの遷移グラフ / Sparkline Viewport)
+  const gx = x + 170, gy = y + 10, gw = w - 180, gh = 64;
+  roundRect(gx, gy, gw, gh, 5, '#0b0e14', '#1f2837', 1.0);
+
+  // Subtle horizontal reference grid lines (25%, 50%, 75%)
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gl = 1; gl <= 3; gl++) {
+    const ly = Math.round(gy + (gh * gl) / 4) + 0.5;
+    ctx.moveTo(gx + 2, ly);
+    ctx.lineTo(gx + gw - 2, ly);
+  }
+  ctx.stroke();
+
+  // Warning threshold dashed line inside transition graph
+  if (spec.hasFaultWarn && spec.warn > spec.min && spec.warn < spec.max) {
+    const warnNorm = (spec.warn - spec.min) / (spec.max - spec.min);
+    const wy = gy + gh - 4 - warnNorm * (gh - 8);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.40)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(gx + 2, wy);
+    ctx.lineTo(gx + gw - 2, wy);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Zero line for signed sensors (e.g., Boost 0.0 bar or Steer 0 deg)
+  if (spec.min < 0 && spec.max > 0) {
+    const zeroNorm = (0 - spec.min) / (spec.max - spec.min);
+    const zy = gy + gh - 4 - zeroNorm * (gh - 8);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(gx + 2, zy);
+    ctx.lineTo(gx + gw - 2, zy);
+    ctx.stroke();
+  }
+
+  // Render historical data polyline & shaded area fill
+  const hist = sensorHistory[sensorIdx] || [];
+  if (hist.length > 1) {
+    const maxPts = 50;
+    const pts = [];
+    for (let i = 0; i < hist.length; i++) {
+      const xPos = gx + 4 + ((i + (maxPts - hist.length)) / (maxPts - 1)) * (gw - 8);
+      const vNorm = Math.max(0, Math.min(1, (hist[i] - spec.min) / (spec.max - spec.min)));
+      const yPos = gy + gh - 4 - vNorm * (gh - 8);
+      pts.push({ x: xPos, y: yPos });
+    }
+
+    // Area fill under transition curve
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, gy + gh - 2);
+    pts.forEach(p => ctx.lineTo(p.x, p.y));
+    ctx.lineTo(pts[pts.length - 1].x, gy + gh - 2);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, gy, 0, gy + gh);
+    grad.addColorStop(0, hexToRgba(activeCol, 0.34));
+    grad.addColorStop(1, hexToRgba(activeCol, 0.03));
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Crisp transition polyline
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.strokeStyle = activeCol;
+    ctx.lineWidth = 2.0;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Live endpoint dot
+    const lastPt = pts[pts.length - 1];
+    ctx.fillStyle = activeCol;
+    ctx.beginPath();
+    ctx.arc(lastPt.x, lastPt.y, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Graph overlay micro-labels (top-left: TREND -5s, top-right: max/min scale hint)
+  ctx.font = '9px Consolas, monospace';
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+  ctx.textAlign = 'left';
+  ctx.fillText(state.playback_mode ? 'LOG TREND' : 'HISTORY -5s', gx + 5, gy + 10);
+  ctx.textAlign = 'right';
+  ctx.fillText(`${spec.max}${spec.unit}`, gx + gw - 4, gy + 10);
+  ctx.textAlign = 'left';
+
+  // 4. Bottom Full-Width Continuous Precision Gauge Bar + Peak Marker
+  const barX = x + 15, barY = y + 84, barW = w - 25, barH = 10;
+  roundRect(barX, barY, barW, barH, 4, UI_PALETTE.barTrack, null);
+
+  const norm = Math.max(0, Math.min(1, (curVal - spec.min) / (spec.max - spec.min)));
+  const fillW = Math.round(norm * barW);
+  if (fillW > 0) {
+    let fillCol = activeCol;
+    if (spec.key === 'boost' && curVal < 0) fillCol = UI_PALETTE.accentBlue;
+    roundRect(barX, barY, fillW, barH, 4, fillCol, null);
+  }
+
+  // Peak Tick Marker
+  const peakNorm = Math.max(0, Math.min(1, (peakVal - spec.min) / (spec.max - spec.min)));
+  const peakX = barX + Math.round(peakNorm * barW);
+  if (peakX >= barX && peakX <= barX + barW) {
+    ctx.strokeStyle = UI_PALETTE.accentWarn;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(peakX, barY - 2);
+    ctx.lineTo(peakX, barY + barH + 2);
+    ctx.stroke();
+  }
+}
+
+// ============================================================================
+// MODE 1: SPORT 2x3 MATRIX VIEW (Semantic Color Coding + Historical Graphs)
+// ============================================================================
+
+const TACHO_RIBBON_PTS = [
+  { t: -0.2, xi: 194, yi: 352, xo: 114, yo: 352 },
+  { t: 0.0, xi: 185, yi: 342, xo: 104, yo: 342 },
+  { t: 0.2, xi: 180, yi: 336, xo: 98, yo: 336 },
+  { t: 0.4, xi: 173, yi: 329, xo: 89, yo: 329 },
+  { t: 0.6, xi: 165, yi: 321, xo: 80, yo: 321 },
+  { t: 0.8, xi: 158, yi: 312, xo: 71, yo: 313 },
+  { t: 1.0, xi: 152, yi: 304, xo: 64, yo: 304 },
+  { t: 1.2, xi: 147, yi: 296, xo: 58, yo: 295 },
+  { t: 1.4, xi: 142, yi: 287, xo: 54, yo: 286 },
+  { t: 1.6, xi: 138, yi: 278, xo: 50, yo: 277 },
+  { t: 1.8, xi: 135, yi: 269, xo: 47, yo: 267 },
+  { t: 2.0, xi: 132, yi: 260, xo: 44, yo: 256 },
+  { t: 2.2, xi: 130, yi: 251, xo: 42, yo: 245 },
+  { t: 2.4, xi: 128, yi: 241, xo: 40, yo: 233 },
+  { t: 2.6, xi: 127, yi: 231, xo: 39, yo: 221 },
+  { t: 2.8, xi: 127, yi: 222, xo: 40, yo: 209 },
+  { t: 3.0, xi: 128, yi: 212, xo: 42, yo: 196 },
+  { t: 3.2, xi: 130, yi: 202, xo: 46, yo: 183 },
+  { t: 3.4, xi: 132, yi: 193, xo: 50, yo: 169 },
+  { t: 3.6, xi: 136, yi: 183, xo: 57, yo: 155 },
+  { t: 3.8, xi: 141, yi: 174, xo: 66, yo: 140 },
+  { t: 4.0, xi: 148, yi: 166, xo: 78, yo: 126 },
+  { t: 4.2, xi: 156, yi: 158, xo: 94, yo: 111 },
+  { t: 4.4, xi: 166, yi: 150, xo: 112, yo: 94 },
+  { t: 4.6, xi: 178, yi: 143, xo: 134, yo: 78 },
+  { t: 4.8, xi: 191, yi: 137, xo: 157, yo: 64 },
+  { t: 5.0, xi: 206, yi: 132, xo: 182, yo: 54 },
+  { t: 5.2, xi: 223, yi: 129, xo: 210, yo: 48 },
+  { t: 5.4, xi: 243, yi: 127, xo: 242, yo: 45 },
+  { t: 5.6, xi: 265, yi: 127, xo: 275, yo: 45 },
+  { t: 5.8, xi: 286, yi: 126, xo: 307, yo: 45 },
+  { t: 6.0, xi: 308, yi: 126, xo: 336, yo: 44 },
+  { t: 6.2, xi: 330, yi: 126, xo: 360, yo: 43 },
+  { t: 6.4, xi: 352, yi: 126, xo: 383, yo: 42 },
+  { t: 6.6, xi: 374, yi: 126, xo: 407, yo: 42 },
+  { t: 6.8, xi: 396, yi: 126, xo: 430, yo: 41 },
+  { t: 7.0, xi: 418, yi: 126, xo: 454, yo: 40 },
+  { t: 7.2, xi: 440, yi: 126, xo: 478, yo: 39 },
+  { t: 7.4, xi: 462, yi: 126, xo: 501, yo: 38 },
+  { t: 7.6, xi: 484, yi: 126, xo: 525, yo: 38 },
+  { t: 7.8, xi: 506, yi: 126, xo: 548, yo: 37 },
+  { t: 8.0, xi: 528, yi: 126, xo: 572, yo: 36 },
+  { t: 8.2, xi: 550, yi: 126, xo: 596, yo: 35 },
+  { t: 8.4, xi: 572, yi: 126, xo: 619, yo: 34 },
+  { t: 8.6, xi: 594, yi: 126, xo: 643, yo: 34 },
+  { t: 8.8, xi: 616, yi: 126, xo: 666, yo: 33 },
+  { t: 9.0, xi: 638, yi: 126, xo: 690, yo: 32 },
+  { t: 9.2, xi: 660, yi: 126, xo: 714, yo: 31 },
+  { t: 9.4, xi: 682, yi: 126, xo: 737, yo: 30 },
+  { t: 9.6, xi: 704, yi: 126, xo: 761, yo: 30 }
+];
+
+// Helper: Draw only bottom dock bar for clean full-screen Street views
+function drawBottomDockOnly() {
+  const modeTitles = [
+    '[1: STREET 1]',
+    '[2: STREET 2]',
+    '[3: SPORT]',
+    '[4: ANALOG]',
+    '[5: CHASSIS]',
+    '[6: CAN]'
+  ];
+  const dockXs = [22, 214, 406, 598];
+  const dockW = 180, dockH = 44, dockY = 426;
+
+  // Button 1: Mode Switch
+  roundRect(dockXs[0], dockY, dockW, dockH, 6, '#10141d', '#475569', 1.2);
+  ctx.font = 'bold 14px "Segoe UI", sans-serif';
+  ctx.fillStyle = '#f1f5f9';
+  ctx.textAlign = 'center';
+  ctx.fillText(modeTitles[currentModeIdx], dockXs[0] + dockW / 2, dockY + 27);
+
+  // Button 2: Peak Reset
+  roundRect(dockXs[1], dockY, dockW, dockH, 6, '#10141d', '#222b38', 1.0);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('PEAK RESET', dockXs[1] + dockW / 2, dockY + 27);
+
+  // Button 3: Playback
+  roundRect(dockXs[2], dockY, dockW, dockH, 6, '#10141d', state.playback_mode ? '#f59e0b' : '#222b38', 1.2);
+  ctx.fillStyle = state.playback_mode ? '#f59e0b' : '#94a3b8';
+  ctx.fillText(state.playback_mode ? 'PLAYING' : 'PLAYBACK', dockXs[2] + dockW / 2, dockY + 27);
+
+  // Button 4: SD Log
+  roundRect(dockXs[3], dockY, dockW, dockH, 6, '#10141d', state.sd_recording ? '#ef4444' : '#222b38', 1.2);
+  if (state.sd_recording) {
+    ctx.fillStyle = '#ef4444';
+    ctx.fillText(`REC: ${recordedLogObjects.length}`, dockXs[3] + dockW / 2, dockY + 27);
+  } else {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText('SD LOG: REC', dockXs[3] + dockW / 2, dockY + 27);
+  }
+  ctx.textAlign = 'left';
+}
+
+// ============================================================================
+// STREET 1 (Image 2 Layout): Bottom-to-Top & Left-to-Right Ribbon Tachometer
+// + SPEED / WATER T. / IN-MF.P. / GEAR / Blank TIME Bar
+// ============================================================================
+function drawStreetTachoView(nowMs) {
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, 800, 480);
+
+  // --- 1. Right Digital Readout Area Carbon Background (x=270..774, y=132..402) ---
+  ctx.save();
+  for (let y = 134; y < 398; y += 6) {
+    for (let x = 280; x < 766; x += 6) {
+      const distFactor = Math.max(0, 1 - Math.hypot(x - 490, y - 260) / 280);
+      if (distFactor > 0.05) {
+        const v = Math.round(28 * distFactor);
+        ctx.fillStyle = `rgb(${v}, ${v + 2}, ${v + 5})`;
+        ctx.fillRect(x, y, 3, 3);
+        ctx.fillRect(x + 3, y + 3, 3, 3);
+      }
+    }
+  }
+  ctx.restore();
+
+  // --- 2. Ribbon Tachometer Segments (Bottom-Left 0 -> Up Curve -> Top Horizontal 6..9) ---
+  // Tailored for RX-8 Base AT (6MT swapped, AT PCM Rev Limit ~7,500rpm)
+  const curRpmK = Math.max(0, Math.min(9.6, state.rpm / 1000.0));
+  const isShiftFlash = (state.rpm >= 7200) && (Math.floor(nowMs / 65) % 2 === 0);
+
+  ctx.save();
+  // Draw each 0.2 (200rpm) quad segment
+  for (let i = 0; i < TACHO_RIBBON_PTS.length - 1; i++) {
+    const p0 = TACHO_RIBBON_PTS[i];
+    const p1 = TACHO_RIBBON_PTS[i + 1];
+    const segT = p0.t; // -0.2, 0.0, 0.2, ..., 9.4
+
+    const isLit = (segT < 0) || (curRpmK > segT);
+    // Red diagonal marker bar precisely at 7.5 (7,500rpm Rev Limit for AT PCM)
+    const isRedMarkerSeg = (segT >= 7.35 && segT <= 7.55);
+
+    let fillCol = '#050608';
+    if (isRedMarkerSeg) {
+      fillCol = '#ee1111'; // Red dividing marker bar at 7.5
+    } else if (isLit) {
+      if (isShiftFlash && segT >= 6.0) {
+        fillCol = '#ff1744';
+      } else if (segT >= 7.5) {
+        fillCol = '#ff1111'; // Red zone from 7,500rpm
+      } else if (segT >= 6.0) {
+        fillCol = '#fff000'; // Vivid yellow powerband / shift prep 6.0..7.5 zone
+      } else {
+        // White/silver gradient feel for 0..6
+        const grad = ctx.createLinearGradient(p0.xi, p0.yi, p0.xo, p0.yo);
+        grad.addColorStop(0, '#a0a8b4');
+        grad.addColorStop(0.35, '#e2e6ee');
+        grad.addColorStop(1, '#ffffff');
+        fillCol = grad;
+      }
+    } else {
+      fillCol = '#040507';
+    }
+
+    ctx.fillStyle = fillCol;
+    ctx.beginPath();
+    ctx.moveTo(p0.xi, p0.yi);
+    ctx.lineTo(p0.xo, p0.yo);
+    ctx.lineTo(p1.xo, p1.yo);
+    ctx.lineTo(p1.xi, p1.yi);
+    ctx.closePath();
+    ctx.fill();
+
+    // Segment divider lines (every 200rpm)
+    if (segT >= 0.0) {
+      const isMajor = (Math.abs(segT - Math.round(segT)) < 0.05);
+      if (isLit || segT <= 7.5) {
+        ctx.strokeStyle = '#080a0e';
+        ctx.lineWidth = isMajor ? 2.4 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(p0.xi, p0.yi);
+        ctx.lineTo(p0.xo, p0.yo);
+        ctx.stroke();
+      } else {
+        // Unlit zone above 7500rpm: draw grey tick lines on black background
+        const isHalfOrMajor = (Math.abs((segT * 2) - Math.round(segT * 2)) < 0.05);
+        if (isHalfOrMajor) {
+          ctx.strokeStyle = isMajor ? '#d0d7e2' : '#647080';
+          ctx.lineWidth = isMajor ? 2.2 : 1.3;
+          ctx.beginPath();
+          ctx.moveTo(p0.xi, p0.yi);
+          ctx.lineTo(p0.xo, p0.yo);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  // Red horizontal underline from 7.5 to 9.2 (Redline zone)
+  const p75_xi = Math.round((TACHO_RIBBON_PTS[38].xi + TACHO_RIBBON_PTS[39].xi) * 0.5);
+  const p92 = TACHO_RIBBON_PTS[47]; // t = 9.2
+  ctx.fillStyle = '#dd1111';
+  ctx.fillRect(p75_xi - 4, 121, (p92.xi - p75_xi) + 10, 6);
+
+  // Inner dark metallic curved bezel border from 0 up to 7.5
+  ctx.strokeStyle = '#1e242d';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  for (let i = 0; i <= 39; i++) {
+    const p = TACHO_RIBBON_PTS[i];
+    if (i === 0) ctx.moveTo(p.xi, p.yi);
+    else ctx.lineTo(p.xi, p.yi);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = '#687385';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i <= 39; i++) {
+    const p = TACHO_RIBBON_PTS[i];
+    if (i === 0) ctx.moveTo(p.xi, p.yi);
+    else ctx.lineTo(p.xi, p.yi);
+  }
+  ctx.stroke();
+
+  // --- 3. Tachometer Numerals 0..9 (Outlined White Italic) ---
+  const tachoLabels = [
+    { str: '0', p: TACHO_RIBBON_PTS[1] },
+    { str: '1', p: TACHO_RIBBON_PTS[6] },
+    { str: '2', p: TACHO_RIBBON_PTS[11] },
+    { str: '3', p: TACHO_RIBBON_PTS[16] },
+    { str: '4', p: TACHO_RIBBON_PTS[21] },
+    { str: '5', p: TACHO_RIBBON_PTS[26] },
+    { str: '6', p: TACHO_RIBBON_PTS[31] },
+    { str: '7', p: TACHO_RIBBON_PTS[36] },
+    { str: '8', p: TACHO_RIBBON_PTS[41] },
+    { str: '9', p: TACHO_RIBBON_PTS[46] }
+  ];
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'italic 900 32px "Arial Black", "Segoe UI Black", Impact, sans-serif';
+  tachoLabels.forEach(lbl => {
+    const p = lbl.p;
+    const nx = p.xi * 0.78 + p.xo * 0.22;
+    const ny = p.yi * 0.78 + p.yo * 0.22 - (parseInt(lbl.str) >= 5 ? 2 : 0);
+
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#000000';
+    ctx.strokeText(lbl.str, nx, ny);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(lbl.str, nx, ny);
+  });
+  // Bottom-Left x1000 RPM Label
+  ctx.textAlign = 'left';
+  ctx.font = 'italic 900 16px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('x1000', 48, 368);
+  ctx.font = 'italic 900 22px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillText('RPM', 44, 390);
+  ctx.restore();
+
+  // --- 4. Right Digital Section (SPEED / WATER T. / IN-MF.P. / GEAR / Blank TIME) ---
+  ctx.save();
+  // Horizontal separator lines
+  const sepGrad1 = ctx.createLinearGradient(275, 0, 770, 0);
+  sepGrad1.addColorStop(0, '#525c6a');
+  sepGrad1.addColorStop(0.5, '#cbd5e1');
+  sepGrad1.addColorStop(1, '#525c6a');
+
+  ctx.fillStyle = sepGrad1;
+  ctx.fillRect(278, 232, 490, 2.5);
+  ctx.fillRect(278, 334, 490, 2.5);
+
+  // === ROW 1: SPEED km/h (Left) & WATER T. °C (Right) ===
+  ctx.font = 'italic 900 22px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('SPEED', 292, 156);
+  ctx.font = 'italic bold 18px "Arial", sans-serif';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText('km/h', 436, 156);
+
+  ctx.font = 'italic 900 58px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'right';
+  ctx.fillText(Math.round(state.speed_kmh).toString(), 502, 214);
+
+  // WATER T.
+  ctx.font = 'italic 900 22px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('WATER T.', 538, 156);
+  ctx.font = 'italic bold 18px "Arial", sans-serif';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText('°C', 722, 156);
+
+  const wCol = (state.coolant_c >= 105) ? '#ff1744' : ((state.coolant_c >= 98) ? '#fff000' : '#ffffff');
+  ctx.font = 'italic 900 58px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = wCol;
+  ctx.textAlign = 'right';
+  ctx.fillText(Math.round(state.coolant_c).toString(), 756, 214);
+
+  // === ROW 2: IN-MF.P. x100kPa (Left) & GEAR (Right) ===
+  ctx.font = 'italic 900 22px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('IN-MF.P.', 292, 260);
+  ctx.font = 'italic bold 12px "Arial", sans-serif';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText('x100', 462, 250);
+  ctx.fillText('kPa', 466, 263);
+
+  ctx.font = 'italic 900 56px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'right';
+  ctx.fillText(state.boost_bar.toFixed(2), 502, 318);
+
+  // GEAR
+  ctx.font = 'italic 900 22px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('GEAR', 542, 260);
+
+  ctx.font = 'italic 900 58px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = isShiftFlash ? '#ff1744' : '#ffffff';
+  ctx.textAlign = 'right';
+  ctx.fillText(state.gear_char || 'N', 754, 318);
+
+  // === ROW 3: Tap-Selectable Custom Telemetry Bar (replaces blank TIME) ===
+  const bSpec = SENSOR_CATALOG[streetTachoSlots[0]] || SENSOR_CATALOG[5];
+  const bVal = bSpec.getVal(state);
+  const bIsCrit = bSpec.hasFaultWarn && (bVal >= bSpec.crit || (bSpec.key === 'batt' && bVal < 12.0));
+  const bIsWarn = bSpec.hasFaultWarn && !bIsCrit && (bVal >= bSpec.warn);
+  const bValCol = bIsCrit ? '#ff1744' : (bIsWarn ? '#fff000' : '#ffffff');
+
+  // Trapezoid bevel plate for the selected sensor title
+  const trapGrad = ctx.createLinearGradient(278, 344, 278, 396);
+  trapGrad.addColorStop(0, '#1e242d');
+  trapGrad.addColorStop(0.7, '#47515f');
+  trapGrad.addColorStop(1, '#7c8696');
+  ctx.fillStyle = trapGrad;
+  ctx.beginPath();
+  ctx.moveTo(296, 346);
+  ctx.lineTo(486, 346);
+  ctx.lineTo(504, 394);
+  ctx.lineTo(278, 394);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.font = 'italic 900 20px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(bSpec.shortName || bSpec.title, 392, 380);
+
+  // Right of plate: Frame lines + Live value & unit
+  ctx.fillStyle = '#47515f';
+  ctx.fillRect(514, 344, 254, 2);
+  ctx.fillRect(278, 394, 490, 3);
+
+  ctx.font = 'italic 900 40px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = bValCol;
+  ctx.textAlign = 'right';
+  ctx.fillText(bSpec.fmtVal(bVal), 700, 386);
+
+  ctx.font = 'italic bold 16px "Arial", sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'left';
+  ctx.fillText(bSpec.unit, 708, 384);
+  ctx.restore();
+
+  drawBottomDockOnly();
+}
+
+// Helper for drawing a tap-selectable custom telemetry cell in STREET 2
+function drawStreetMultiCustomCell(xL, xR, yTitle, yVal, sensorIdx) {
+  const spec = SENSOR_CATALOG[sensorIdx] || SENSOR_CATALOG[0];
+  const curVal = spec.getVal(state);
+  const isCrit = spec.hasFaultWarn && (curVal >= spec.crit || (spec.key === 'batt' && curVal < 12.0));
+  const isWarn = spec.hasFaultWarn && !isCrit && (curVal >= spec.warn);
+  const valCol = isCrit ? '#ff1744' : (isWarn ? '#fff000' : '#ffffff');
+
+  ctx.font = 'italic 900 17px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText(spec.shortName || spec.title, xL, yTitle);
+
+  ctx.font = 'italic bold 14px "Arial", sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'right';
+  ctx.fillText(spec.unit, xR, yTitle);
+
+  ctx.font = 'italic 900 48px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = valCol;
+  ctx.textAlign = 'right';
+  ctx.fillText(spec.fmtVal(curVal), xR, yVal);
+}
+
+// ============================================================================
+// STREET 2 (Image 1 Layout): 3-Column Street Grid Display
+// Fixed: WATER T. / IN-MF.P. / OIL T. / GEAR / G-SPEED
+// Tap-Selectable Custom Slots: Mid Row 1, Right Row 1, Right Row 2, Mid Row 3, Bottom Bar
+// ============================================================================
+function drawStreetMultiView(nowMs) {
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, 800, 480);
+
+  const isShiftFlash = (state.rpm >= 7200) && (Math.floor(nowMs / 65) % 2 === 0);
+
+  ctx.save();
+  // Subtle dark slate glow at bottom
+  const bgGrad = ctx.createLinearGradient(0, 280, 0, 410);
+  bgGrad.addColorStop(0, '#000000');
+  bgGrad.addColorStop(1, '#09131c');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(40, 280, 720, 125);
+
+  // Horizontal separator lines across the 3 columns
+  const lineGrad = ctx.createLinearGradient(40, 0, 760, 0);
+  lineGrad.addColorStop(0, '#26303d');
+  lineGrad.addColorStop(0.15, '#94a3b8');
+  lineGrad.addColorStop(0.85, '#94a3b8');
+  lineGrad.addColorStop(1, '#26303d');
+
+  ctx.fillStyle = lineGrad;
+  ctx.fillRect(44, 132, 712, 2);
+  ctx.fillRect(44, 236, 712, 2);
+  ctx.fillRect(44, 340, 712, 2);
+
+  // Column X positions:
+  // Col 1: 48..256 | Col 2: 292..504 | Col 3: 540..752
+  const c1L = 48,  c1R = 256;
+  const c2L = 292, c2R = 504;
+  const c3L = 540, c3R = 752;
+
+  // --- ROW 1 (y = 36..128): WATER T. (Fixed) | Slot 0 (Tap-Selectable) | Slot 1 (Tap-Selectable) ---
+  ctx.font = 'italic 900 18px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('WATER T.', c1L, 58);
+  ctx.font = 'italic bold 15px "Arial", sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'right';
+  ctx.fillText('°C', c1R, 58);
+
+  const wCol = (state.coolant_c >= 105) ? '#ff1744' : ((state.coolant_c >= 98) ? '#fff000' : '#ffffff');
+  ctx.font = 'italic 900 50px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = wCol;
+  ctx.textAlign = 'right';
+  ctx.fillText(Math.round(state.coolant_c).toString(), c1R, 118);
+
+  // Mid Row 1 (Slot 0 - was LAST1 TIME) & Right Row 1 (Slot 1 - was TRIP)
+  drawStreetMultiCustomCell(c2L, c2R, 58, 118, streetMultiSlots[0]);
+  drawStreetMultiCustomCell(c3L, c3R, 58, 118, streetMultiSlots[1]);
+
+  // --- ROW 2 (y = 140..232): IN-MF.P. (Fixed) | GEAR (Fixed) | Slot 2 (Tap-Selectable) ---
+  ctx.font = 'italic 900 18px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('IN-MF.P.', c1L, 162);
+  ctx.font = 'italic bold 11px "Arial", sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'right';
+  ctx.fillText('x100', c1R, 153);
+  ctx.fillText('kPa', c1R, 165);
+
+  ctx.font = 'italic 900 50px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'right';
+  ctx.fillText(state.boost_bar.toFixed(2), c1R, 222);
+
+  // Mid Row 2: GEAR (Fixed)
+  ctx.font = 'italic 900 18px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('GEAR', c2L, 162);
+
+  ctx.font = 'italic 900 52px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = isShiftFlash ? '#ff1744' : '#ffffff';
+  ctx.textAlign = 'right';
+  ctx.fillText(state.gear_char || 'N', c2R, 222);
+
+  // Right Row 2 (Slot 2 - was BEST TIME)
+  drawStreetMultiCustomCell(c3L, c3R, 162, 222, streetMultiSlots[2]);
+
+  // --- ROW 3 (y = 244..336): OIL T. (Fixed) | Slot 3 (Tap-Selectable) | G-SPEED km/h (Fixed) ---
+  ctx.font = 'italic 900 18px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('OIL T.', c1L, 266);
+  ctx.font = 'italic bold 15px "Arial", sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'right';
+  ctx.fillText('°C', c1R, 266);
+
+  const oCol = (state.oil_c >= 125) ? '#ff1744' : ((state.oil_c >= 115) ? '#fff000' : '#ffffff');
+  ctx.font = 'italic 900 50px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = oCol;
+  ctx.textAlign = 'right';
+  ctx.fillText(Math.round(state.oil_c).toString(), c1R, 326);
+
+  // Mid Row 3 (Slot 3 - was LAST2 TIME)
+  drawStreetMultiCustomCell(c2L, c2R, 266, 326, streetMultiSlots[3]);
+
+  // Right Row 3: G-SPEED km/h (Fixed)
+  ctx.font = 'italic 900 18px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText('G-SPEED', c3L, 266);
+  ctx.font = 'italic bold 15px "Arial", sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'right';
+  ctx.fillText('km/h', c3R, 266);
+
+  ctx.font = 'italic 900 50px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'right';
+  ctx.fillText(Math.round(state.speed_kmh).toString(), c3R, 326);
+
+  // --- ROW 4 (y = 348..400): Bottom Custom Slot 4 (replaces blank TIME) ---
+  const bSpec = SENSOR_CATALOG[streetMultiSlots[4]] || SENSOR_CATALOG[12];
+  const bVal = bSpec.getVal(state);
+  const bIsCrit = bSpec.hasFaultWarn && (bVal >= bSpec.crit || (bSpec.key === 'batt' && bVal < 12.0));
+  const bIsWarn = bSpec.hasFaultWarn && !bIsCrit && (bVal >= bSpec.warn);
+  const bValCol = bIsCrit ? '#ff1744' : (bIsWarn ? '#fff000' : '#ffffff');
+
+  const trapGrad = ctx.createLinearGradient(290, 352, 290, 398);
+  trapGrad.addColorStop(0, '#101822');
+  trapGrad.addColorStop(0.7, '#384657');
+  trapGrad.addColorStop(1, '#75889e');
+  ctx.fillStyle = trapGrad;
+  ctx.beginPath();
+  ctx.moveTo(308, 354);
+  ctx.lineTo(484, 354);
+  ctx.lineTo(500, 396);
+  ctx.lineTo(292, 396);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.font = 'italic 900 19px "Arial Black", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(bSpec.shortName || bSpec.title, 396, 383);
+
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(510, 352, 244, 2);
+  ctx.fillRect(292, 396, 462, 2.5);
+
+  ctx.font = 'italic 900 38px "Arial Black", "Segoe UI Black", sans-serif';
+  ctx.fillStyle = bValCol;
+  ctx.textAlign = 'right';
+  ctx.fillText(bSpec.fmtVal(bVal), 698, 389);
+
+  ctx.font = 'italic bold 15px "Arial", sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'left';
+  ctx.fillText(bSpec.unit, 706, 387);
+
+  ctx.restore();
+
+  drawBottomDockOnly();
+}
+
+function drawSportMatrixView(nowMs) {
+  ctx.fillStyle = UI_PALETTE.bgDark;
+  ctx.fillRect(0, 0, 800, 480);
+  drawHeaderAndFooter(nowMs);
+
+  const col1X = 24, col2X = 412, row1Y = 48, row2Y = 168, row3Y = 288, cellW = 364, cellH = 108;
+  drawSensorMatrixCell(col1X, row1Y, cellW, cellH, sportSlots[0]);
+  drawSensorMatrixCell(col2X, row1Y, cellW, cellH, sportSlots[1]);
+  drawSensorMatrixCell(col1X, row2Y, cellW, cellH, sportSlots[2]);
+  drawSensorMatrixCell(col2X, row2Y, cellW, cellH, sportSlots[3]);
+  drawSensorMatrixCell(col1X, row3Y, cellW, cellH, sportSlots[4]);
+  drawSensorMatrixCell(col2X, row3Y, cellW, cellH, sportSlots[5]);
+}
+
+// ============================================================================
+// MODE 2: 3-POD GAUGE CLUSTER WITH 7-SEGMENT LED READOUT & OUTER BAR ARC
+// Directly inspired by the user's reference photo (BOOST / WATER TEMP / OIL TEMP)
+// ============================================================================
+function format7SegValueForSpec(spec, val) {
+  if (spec.key === 'lat_g') return state.lat_g.toFixed(2);
+  if (spec.key === 'lon_g') return state.lon_g.toFixed(2);
+  if (spec.segDecimals === 2) return val.toFixed(2);
+  if (spec.segDecimals === 1) return val.toFixed(1);
+  return `${Math.round(val)}`;
+}
+
+function drawCircularAnalogGauge(cx, cy, radius, sensorIdx, nowMs) {
+  const spec = SENSOR_CATALOG[sensorIdx] || SENSOR_CATALOG[0];
+  const curVal = spec.getVal(state);
+  const peakVal = spec.getPeak(state);
+  const isCrit = spec.hasFaultWarn && (curVal >= spec.crit || (spec.key === 'batt' && curVal < 12.0));
+  const isWarn = spec.hasFaultWarn && !isCrit && (curVal >= spec.warn);
+  const themeCol = spec.themeCol || UI_PALETTE.accentNormal;
+  const segLedCol = isCrit ? UI_PALETTE.accentCrit : (isWarn ? UI_PALETTE.accentWarn : (spec.segCol || themeCol));
+
+  // Sweep angles: 135 deg (bottom-left) to 405 deg (bottom-right) = 270 deg span
+  const startRad = (135 * Math.PI) / 180;
+  const endRad   = (405 * Math.PI) / 180;
+  const spanRad  = endRad - startRad;
+
+  const valToRad = (v) => {
+    const n = Math.max(0, Math.min(1, (v - spec.min) / (spec.max - spec.min)));
+    return startRad + n * spanRad;
+  };
+
+  ctx.save();
+
+  // 1. Deep Pod Bezel & Obsidian Matte Dial Face
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 6, 0, Math.PI * 2);
+  ctx.fillStyle = '#141923';
+  ctx.fill();
+  ctx.lineWidth = isCrit ? 2.5 : 1.5;
+  ctx.strokeStyle = isCrit ? UI_PALETTE.accentCrit : (isWarn ? UI_PALETTE.accentWarn : '#2d3748');
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 1, 0, Math.PI * 2);
+  ctx.fillStyle = UI_PALETTE.dialFace;
+  ctx.fill();
+
+  // 2. Outer Segmented LED Bar Ring (36 discrete segments around dial perimeter)
+  const numArcSegs = 36;
+  const arcRadius = radius - 7;
+  const segArcSpan = (spanRad / numArcSegs) * 0.74;
+
+  // Defi-style micro-step needle smoothing
+  if (!window._simGaugeSmooth) window._simGaugeSmooth = {};
+  if (window._simGaugeSmooth[sensorIdx] === undefined) window._simGaugeSmooth[sensorIdx] = curVal;
+  const smoothK = (spec.key === 'rpm' || spec.key === 'boost' || spec.key === 'throttle' || spec.key === 'brake') ? 0.42 : 0.22;
+  window._simGaugeSmooth[sensorIdx] += (curVal - window._simGaugeSmooth[sensorIdx]) * smoothK;
+  const needleVal = window._simGaugeSmooth[sensorIdx];
+
+  const needleNorm = Math.max(0, Math.min(1, (needleVal - spec.min) / (spec.max - spec.min)));
+  const activeSegCount = Math.round(needleNorm * numArcSegs);
+
+  for (let s = 0; s < numArcSegs; s++) {
+    const sFrac = (s + 0.5) / numArcSegs;
+    const sVal  = spec.min + sFrac * (spec.max - spec.min);
+    const a0    = startRad + (s / numArcSegs) * spanRad;
+    const a1    = a0 + segArcSpan;
+    const isZoneCrit = spec.hasFaultWarn && (sVal >= spec.crit);
+    const isZoneWarn = spec.hasFaultWarn && !isZoneCrit && (sVal >= spec.warn);
+    const isLit = s < activeSegCount;
+
+    let arcCol;
+    if (isLit) {
+      if (isZoneCrit) arcCol = UI_PALETTE.accentCrit;
+      else if (isZoneWarn) arcCol = UI_PALETTE.accentWarn;
+      else arcCol = themeCol;
+    } else {
+      arcCol = isZoneCrit ? 'rgba(239, 68, 68, 0.25)' : (isZoneWarn ? 'rgba(245, 158, 11, 0.18)' : '#151c28');
+    }
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, arcRadius, a0, a1);
+    ctx.strokeStyle = arcCol;
+    ctx.lineWidth = 8.0;
+    ctx.stroke();
+  }
+
+  // 3. Scale Ticks & Perimeter Scale Numbers (inside the LED arc)
+  const totalTicks = 30;
+  for (let i = 0; i <= totalTicks; i++) {
+    const frac = i / totalTicks;
+    const ang = startRad + frac * spanRad;
+    const isMajor = (i % 5 === 0);
+    const tickVal = spec.min + frac * (spec.max - spec.min);
+    const inCrit = spec.hasFaultWarn && (tickVal >= spec.crit);
+    const inWarn = spec.hasFaultWarn && !inCrit && (tickVal >= spec.warn);
+
+    const rOuter = radius - 14;
+    const rInner = isMajor ? (radius - 26) : (radius - 20);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * rOuter, cy + Math.sin(ang) * rOuter);
+    ctx.lineTo(cx + Math.cos(ang) * rInner, cy + Math.sin(ang) * rInner);
+    ctx.strokeStyle = inCrit ? UI_PALETTE.accentCrit : (inWarn ? UI_PALETTE.accentWarn : (isMajor ? '#e2e8f0' : '#475569'));
+    ctx.lineWidth = isMajor ? 2.0 : 1.0;
+    ctx.stroke();
+
+    // Scale Numbers at major ticks (enlarged & sharp!)
+    if (isMajor) {
+      const rNum = radius - 35;
+      const nx = cx + Math.cos(ang) * rNum;
+      const ny = cy + Math.sin(ang) * rNum + 4;
+      let lblVal = tickVal / (spec.tickDiv || 1);
+      let lblStr = (Math.abs(lblVal - Math.round(lblVal)) < 0.05) ? `${Math.round(lblVal)}` : lblVal.toFixed(1);
+      ctx.font = 'bold 12px "Segoe UI", Consolas, sans-serif';
+      ctx.fillStyle = inCrit ? UI_PALETTE.accentCrit : (inWarn ? UI_PALETTE.accentWarn : '#cbd5e1');
+      ctx.textAlign = 'center';
+      ctx.fillText(lblStr, nx, ny);
+    }
+  }
+
+  // 4. Peak Hold Rim Marker Dot
+  const peakAng = valToRad(peakVal);
+  ctx.beginPath();
+  ctx.arc(cx + Math.cos(peakAng) * (radius - 16), cy + Math.sin(peakAng) * (radius - 16), 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = UI_PALETTE.accentWarn;
+  ctx.fill();
+
+  // 5. Perimeter Sweeping Needle Pointer
+  const needleAng = valToRad(needleVal);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(needleAng);
+  ctx.fillStyle = isCrit ? UI_PALETTE.accentCrit : '#f87171';
+  ctx.shadowColor = UI_PALETTE.accentCrit;
+  ctx.shadowBlur = 6;
+  ctx.beginPath();
+  ctx.moveTo(radius - 13, 0);
+  ctx.lineTo(radius - 34, -4.0);
+  ctx.lineTo(radius - 30, 0);
+  ctx.lineTo(radius - 34, +4.0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 6. Inner Center Display Disc (Radius = 74px, diameter 148px)
+  const innerR = radius - 46;
+  ctx.beginPath();
+  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+  ctx.fillStyle = '#07090e';
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(themeCol, 0.32);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // 7. Sensor Title & Colored Identity Accent above 7-Segment Display (Enlarged smooth font)
+  ctx.font = 'bold 14px "Segoe UI", Consolas, sans-serif';
+  ctx.fillStyle = isCrit ? UI_PALETTE.accentCrit : themeCol;
+  ctx.textAlign = 'center';
+  ctx.fillText(spec.dialTitle || spec.shortName, cx, cy - 35);
+
+  // Colored underline bar under the sensor title (Water Blue vs Oil Amber unmistakable!)
+  roundRect(cx - 24, cy - 23, 48, 2, 1, isCrit ? UI_PALETTE.accentCrit : themeCol, null);
+
+  // 8. Large 7-Segment LED Digital Readout + Unit Label
+  const segStr = format7SegValueForSpec(spec, curVal);
+  const charCount = segStr.replace('.', '').replace('+', '').length;
+  const dW = charCount >= 4 ? 18 : 22;
+  const dH = charCount >= 4 ? 38 : 42;
+  draw7SegReadout(cx, cy + 3, segStr, spec.unit, dW, dH, segLedCol, UI_PALETTE.segGhost, themeCol);
+
+  // 9. Bottom Peak Hold Mini Readout inside dial
+  ctx.font = '13px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.textAlign = 'center';
+  ctx.fillText(spec.fmtPeak(peakVal), cx, cy + 42);
+
+  ctx.restore();
+}
+
+function drawAnalogGaugesView(nowMs) {
+  ctx.fillStyle = UI_PALETTE.bgDark;
+  ctx.fillRect(0, 0, 800, 480);
+  drawHeaderAndFooter(nowMs);
+
+  // Enlarged 3-Pod Analog Cluster (r=120, perfectly balanced across 800px screen)
+  const r = 120, cy = 168;
+  drawCircularAnalogGauge(142, cy, r, analogSlots[0], nowMs);
+  drawCircularAnalogGauge(400, cy, r, analogSlots[1], nowMs);
+  drawCircularAnalogGauge(658, cy, r, analogSlots[2], nowMs);
+
+  // Bottom Telemetry Strip (y=302, h=104) with 4 distinct metric cards
+  // Card 0: ACCEL POS (Emerald Green)
+  // Card 1: BRAKE POS (Coral Red)
+  // Card 2: WATER TEMP (Sky Blue)
+  // Card 3: OIL TEMP (Warm Amber)
+  const cardW = 180, cardH = 104;
+  const xs = [22, 214, 406, 598];
+
+  const cards = [
+    {
+      name: 'ACCEL POS',
+      val: Math.round(state.throttle_pct).toString(),
+      unit: '%',
+      sub: `PK:${Math.round(state.peak_throttle_pct)}%`,
+      norm: state.throttle_pct / 100.0,
+      col: UI_PALETTE.accelGreen
+    },
+    {
+      name: 'BRAKE POS',
+      val: Math.round(state.brake_pct).toString(),
+      unit: '%',
+      sub: `PK:${Math.round(state.peak_brake_pct)}%`,
+      norm: state.brake_pct / 100.0,
+      col: UI_PALETTE.brakeRed
+    },
+    {
+      name: 'WATER TEMP',
+      val: Math.round(state.coolant_c).toString(),
+      unit: '°C',
+      sub: `PK:${Math.round(state.peak_coolant_c)}°C`,
+      norm: (state.coolant_c - 40) / 90.0,
+      col: (state.coolant_c >= 115) ? UI_PALETTE.accentCrit : ((state.coolant_c >= 110) ? UI_PALETTE.accentWarn : UI_PALETTE.waterBlue)
+    },
+    {
+      name: 'OIL TEMP',
+      val: Math.round(state.oil_c).toString(),
+      unit: '°C',
+      sub: `PK:${Math.round(state.peak_oil_c)}°C`,
+      norm: (state.oil_c - 40) / 100.0,
+      col: (state.oil_c >= 130) ? UI_PALETTE.accentCrit : ((state.oil_c >= 120) ? UI_PALETTE.accentWarn : UI_PALETTE.oilAmber)
+    }
+  ];
+
+  for (let i = 0; i < 4; i++) {
+    const bx = xs[i], by = 302;
+    roundRect(bx, by, cardW, cardH, 8, UI_PALETTE.cardBg, UI_PALETTE.cardBorder, 1.0);
+    roundRect(bx + 5, by + 10, 4, cardH - 20, 2, cards[i].col, null);
+
+    ctx.textAlign = 'left';
+
+    // Header Title
+    ctx.font = 'bold 13px "Segoe UI", sans-serif';
+    ctx.fillStyle = cards[i].col;
+    ctx.fillText(cards[i].name, bx + 16, by + 24);
+
+    // Sub / Peak
+    ctx.font = '12px "Segoe UI", sans-serif';
+    ctx.fillStyle = UI_PALETTE.textMuted;
+    ctx.fillText(cards[i].sub, bx + 16, by + 42);
+
+    // Hero Number (26px smooth digits!)
+    ctx.font = 'bold 26px Consolas, monospace';
+    ctx.fillStyle = cards[i].col;
+    ctx.fillText(cards[i].val, bx + 16, by + 74);
+
+    // Unit next to number
+    const nw = ctx.measureText(cards[i].val).width;
+    ctx.font = 'bold 13px "Segoe UI", sans-serif';
+    ctx.fillText(cards[i].unit, bx + 22 + nw, by + 74);
+
+    // Mini bottom bar
+    const n = Math.max(0, Math.min(1, cards[i].norm));
+    const barW = cardW - 32;
+    roundRect(bx + 16, by + 86, barW, 6, 2, UI_PALETTE.barTrack, null);
+    const fillW = Math.round(n * barW);
+    if (fillW > 0) {
+      roundRect(bx + 16, by + 86, fillW, 6, 2, cards[i].col, null);
+    }
+  }
+}
+
+// ============================================================================
+// MODE 3: 4-WHEEL SPEED CAR DIAGRAM + G-FORCE CIRCLE
+// ============================================================================
+function drawWheelNode(cx, cy, label, wheelKmh, refKmh, steerAngleDeg, isLeft) {
+  const slip = wheelKmh - refKmh;
+  let tireFill = UI_PALETTE.cardBg;
+  let tireBorder = UI_PALETTE.cardBorder;
+  let statusTxt = 'OK';
+  if (slip > 3.0) { tireFill = UI_PALETTE.accentWarn; tireBorder = UI_PALETTE.accentWarn; statusTxt = 'SPIN'; }
+  else if (slip < -2.5) { tireFill = UI_PALETTE.accentCrit; tireBorder = UI_PALETTE.accentCrit; statusTxt = 'LOCK'; }
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((steerAngleDeg * Math.PI) / 180.0);
+  roundRect(-19, -35, 38, 70, 6, tireFill, tireBorder, 1.5);
+  ctx.restore();
+
+  const sideX = isLeft ? (cx - 100) : (cx + 28);
+  ctx.font = 'bold 12px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText(`${label}`, sideX, cy - 14);
+
+  ctx.font = 'bold 22px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textPrimary;
+  ctx.fillText(`${wheelKmh.toFixed(0)}`, sideX, cy + 10);
+  ctx.font = '11px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText('km/h', sideX + 42, cy + 10);
+}
+
+function drawChassisWheelsView(nowMs) {
+  ctx.fillStyle = UI_PALETTE.bgDark;
+  ctx.fillRect(0, 0, 800, 480);
+  drawHeaderAndFooter(nowMs);
+
+  // Left Panel: Chassis Outline & Wheels (x=24, y=48, w=364, h=348)
+  roundRect(24, 48, 364, 348, 8, UI_PALETTE.cardBg, UI_PALETTE.cardBorder, 1.0);
+  ctx.font = 'bold 13px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText('CHASSIS & 4-WHEEL SPEED (0x0CE)', 42, 70);
+
+  const carX = 206, carY = 216;
+  roundRect(carX - 50, carY - 100, 100, 200, 20, null, UI_PALETTE.cardBorder, 1.5);
+  ctx.strokeStyle = UI_PALETTE.cardBorder;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(carX - 80, carY - 60); ctx.lineTo(carX + 80, carY - 60);
+  ctx.moveTo(carX - 80, carY + 60); ctx.lineTo(carX + 80, carY + 60);
+  ctx.stroke();
+
+  const wheelSteerVisual = Math.max(-30, Math.min(30, state.steering_deg / 6.0));
+  drawWheelNode(carX - 80, carY - 60, 'FL', state.wheel_fl_kmh, state.speed_kmh, wheelSteerVisual, true);
+  drawWheelNode(carX + 80, carY - 60, 'FR', state.wheel_fr_kmh, state.speed_kmh, wheelSteerVisual, false);
+  drawWheelNode(carX - 80, carY + 60, 'RL', state.wheel_rl_kmh, state.speed_kmh, 0, true);
+  drawWheelNode(carX + 80, carY + 60, 'RR', state.wheel_rr_kmh, state.speed_kmh, 0, false);
+
+  ctx.font = 'bold 14px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textPrimary;
+  ctx.fillText(`STEER: ${state.steering_deg >= 0 ? '+' : ''}${Math.round(state.steering_deg)}°    SPD: ${Math.round(state.speed_kmh)} km/h`, 44, 364);
+
+  // Right Panel: G-Force Circle (x=412, y=48, w=364, h=348)
+  roundRect(412, 48, 364, 348, 8, UI_PALETTE.cardBg, UI_PALETTE.cardBorder, 1.0);
+  ctx.font = 'bold 13px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText('G-FORCE MONITOR (0x1A0)', 430, 70);
+
+  const gx = 594, gy = 190, gr = 95;
+  ctx.strokeStyle = UI_PALETTE.barTrack;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(gx, gy, gr * 0.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(gx - gr, gy); ctx.lineTo(gx + gr, gy);
+  ctx.moveTo(gx, gy - gr); ctx.lineTo(gx, gy + gr);
+  ctx.stroke();
+
+  ctx.font = '10px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textDim;
+  ctx.fillText('1.5G', gx + 4, gy - gr + 12);
+  ctx.fillText('0.75G', gx + 4, gy - gr * 0.5 + 12);
+
+  gTrail.forEach((pt, idx) => {
+    const px = gx + Math.max(-1.5, Math.min(1.5, pt.lat)) / 1.5 * gr;
+    const py = gy - Math.max(-1.5, Math.min(1.5, pt.lon)) / 1.5 * gr;
+    ctx.fillStyle = `rgba(220, 38, 38, ${(idx / gTrail.length) * 0.4})`;
+    ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
+  });
+
+  const curGx = gx + Math.max(-1.5, Math.min(1.5, state.lat_g)) / 1.5 * gr;
+  const curGy = gy - Math.max(-1.5, Math.min(1.5, state.lon_g)) / 1.5 * gr;
+  ctx.fillStyle = UI_PALETTE.accentCrit;
+  ctx.beginPath(); ctx.arc(curGx, curGy, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = UI_PALETTE.textPrimary;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.font = 'bold 15px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textPrimary;
+  ctx.fillText(`LAT: ${state.lat_g >= 0 ? '+' : ''}${state.lat_g.toFixed(2)}G    LON: ${state.lon_g >= 0 ? '+' : ''}${state.lon_g.toFixed(2)}G`, 434, 326);
+  ctx.font = '13px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText(`PEAK G: ${state.peak_lat_g.toFixed(2)}G / ${state.peak_lon_g.toFixed(2)}G`, 434, 360);
+}
+
+// ============================================================================
+// MODE 4: STREET DAILY CONDITION MODE (Refined High-Legibility Street Hero)
+// ============================================================================
+function drawStreetDailyView(nowMs) {
+  ctx.fillStyle = UI_PALETTE.bgDark;
+  ctx.fillRect(0, 0, 800, 480);
+  drawHeaderAndFooter(nowMs);
+
+  // Left Hero Card (x=24, y=48, w=364, h=348)
+  roundRect(24, 48, 364, 348, 8, UI_PALETTE.cardBg, UI_PALETTE.cardBorder, 1.0);
+  ctx.font = 'bold 13px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText('GEAR & SPEED', 40, 72);
+
+  // 1. Enclosed Gear Pod Box (四角形で囲んだギアコンテナ)
+  const gboxX = 38, gboxY = 86, gboxW = 98, gboxH = 124;
+  const isShiftFlash = (state.rpm >= R56_SHIFT_RPM_RED_FLASH);
+  const gBorderCol = isShiftFlash ? UI_PALETTE.accentCrit : ((state.gear_char === 'R') ? UI_PALETTE.accentWarn : UI_PALETTE.cardBorder);
+  const gBgCol = isShiftFlash ? 'rgba(255, 23, 68, 0.2)' : UI_PALETTE.barTrack;
+
+  roundRect(gboxX, gboxY, gboxW, gboxH, 8, gBgCol, gBorderCol, 1.5);
+
+  ctx.font = 'bold 12px Consolas, monospace';
+  ctx.fillStyle = isShiftFlash ? UI_PALETTE.accentCrit : UI_PALETTE.textMuted;
+  ctx.textAlign = 'center';
+  ctx.fillText('GEAR', gboxX + gboxW / 2, gboxY + 20);
+
+  ctx.strokeStyle = isShiftFlash ? UI_PALETTE.accentCrit : UI_PALETTE.cardBorder;
+  ctx.beginPath();
+  ctx.moveTo(gboxX + 10, gboxY + 28);
+  ctx.lineTo(gboxX + gboxW - 10, gboxY + 28);
+  ctx.stroke();
+
+  // Huge Crisp Gear Character (Smooth DejaVu Sans)
+  ctx.font = 'bold 68px "DejaVu Sans", "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = isShiftFlash ? UI_PALETTE.accentCrit : ((state.gear_char === 'R') ? UI_PALETTE.accentWarn : ((state.gear_char === 'N') ? UI_PALETTE.textMuted : UI_PALETTE.textPrimary));
+  ctx.fillText(state.gear_char || 'N', gboxX + gboxW / 2, gboxY + 98);
+
+  // 2. Enclosed Speed Pod Box (四角形で囲んだスピードコンテナ)
+  const sboxX = 146, sboxY = 86, sboxW = 228, sboxH = 124;
+  roundRect(sboxX, sboxY, sboxW, sboxH, 8, UI_PALETTE.barTrack, UI_PALETTE.cardBorder, 1.5);
+
+  ctx.font = 'bold 12px "Segoe UI", sans-serif';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.textAlign = 'left';
+  ctx.fillText('SPEED', sboxX + 14, sboxY + 20);
+
+  ctx.textAlign = 'right';
+  ctx.fillText('km/h', sboxX + sboxW - 14, sboxY + 20);
+
+  ctx.strokeStyle = UI_PALETTE.cardBorder;
+  ctx.beginPath();
+  ctx.moveTo(sboxX + 10, sboxY + 28);
+  ctx.lineTo(sboxX + sboxW - 10, sboxY + 28);
+  ctx.stroke();
+
+  // Huge Speed readout (Smooth DejaVu Sans)
+  ctx.font = 'bold 64px "DejaVu Sans", "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = UI_PALETTE.textPrimary;
+  ctx.textAlign = 'center';
+  ctx.fillText(`${Math.round(state.speed_kmh)}`, sboxX + sboxW / 2, sboxY + 98);
+  ctx.textAlign = 'left';
+
+  // 3 Secondary vitals below
+  for (let i = 0; i < 3; i++) {
+    const spec = SENSOR_CATALOG[streetSlots[3 + i]] || SENSOR_CATALOG[0];
+    const ry = 228 + i * 50;
+    roundRect(40, ry, 332, 40, 6, UI_PALETTE.barTrack, null);
+    roundRect(44, ry + 6, 4, 28, 2, spec.themeCol || UI_PALETTE.accentNormal, null);
+
+    ctx.font = 'bold 13px Consolas, monospace';
+    ctx.fillStyle = spec.themeCol || UI_PALETTE.textMuted;
+    ctx.fillText(spec.shortName, 56, ry + 24);
+
+    const cv = spec.getVal(state);
+    const isCrit = spec.hasFaultWarn && (cv >= spec.crit);
+    const isWarn = spec.hasFaultWarn && !isCrit && (cv >= spec.warn);
+
+    ctx.font = 'bold 18px Consolas, monospace';
+    ctx.fillStyle = isCrit ? UI_PALETTE.accentCrit : (isWarn ? UI_PALETTE.accentWarn : UI_PALETTE.textPrimary);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${spec.fmtVal(cv)} ${spec.unit}`, 356, ry + 25);
+    ctx.textAlign = 'left';
+  }
+
+  // Right 3 Priority Cards
+  const col2X = 412, cellW = 364, cellH = 108;
+  drawSensorMatrixCell(col2X, 48,  cellW, cellH, streetSlots[0]);
+  drawSensorMatrixCell(col2X, 168, cellW, cellH, streetSlots[1]);
+  drawSensorMatrixCell(col2X, 288, cellW, cellH, streetSlots[2]);
+}
+
+// ============================================================================
+// MODE 5: CAN MONITOR
+// ============================================================================
+function drawCanMonitor(nowMs) {
+  ctx.fillStyle = UI_PALETTE.bgDark;
+  ctx.fillRect(0, 0, 800, 480);
+  drawHeaderAndFooter(nowMs);
+
+  roundRect(24, 48, 752, 348, 8, UI_PALETTE.cardBg, UI_PALETTE.cardBorder, 1.0);
+
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.font = 'bold 14px Consolas, monospace';
+  ctx.fillText('CAN ID   DLC   DATA (HEX)                   COUNT      DECODED R56 TELEMETRY', 40, 72);
+
+  const ids = Object.keys(state.can_log).map(Number).sort((a, b) => a - b);
+  ids.forEach((id, idx) => {
+    if (idx >= 10) return;
+    const e = state.can_log[id];
+    const y = 104 + idx * 28;
+    ctx.fillStyle = UI_PALETTE.textPrimary;
+    ctx.font = '14px Consolas, monospace';
+    const idHex = '0x' + id.toString(16).toUpperCase().padStart(3, '0');
+    const dataHex = e.data.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+    let desc = '';
+    if (id === 0x0A8) desc = `Clutch: ${state.clutch_pressed ? 'IN' : 'OUT'} / Gear: ${state.gear_char}`;
+    else if (id === 0x0AA) desc = `RPM: ${Math.round(state.rpm)} / Accel: ${Math.round(state.throttle_pct)}%`;
+    else if (id === 0x0C4) desc = `Steer Angle: ${Math.round(state.steering_deg)} deg`;
+    else if (id === 0x0CE) desc = `4W: ${Math.round(state.wheel_fl_kmh)}/${Math.round(state.wheel_fr_kmh)}/${Math.round(state.wheel_rl_kmh)}/${Math.round(state.wheel_rr_kmh)} km/h`;
+    else if (id === 0x19E) desc = `Brake: ${Math.round(state.brake_pct)}% / DSC: ${state.dsc_active ? 'ACT' : 'OK'}`;
+    else if (id === 0x1A0) desc = `Spd: ${Math.round(state.speed_kmh)}km/h / Lat:${state.lat_g.toFixed(2)}G Lon:${state.lon_g.toFixed(2)}G`;
+    else if (id === 0x1D0) desc = `Water: ${Math.round(state.coolant_c)}C / Oil: ${Math.round(state.oil_c)}C`;
+    else if (id === 0x7E8) desc = `Boost: ${state.boost_bar >= 0 ? '+' : ''}${state.boost_bar.toFixed(2)} bar`;
+
+    ctx.fillText(`${idHex}     ${e.dlc}    ${dataHex}   ${e.count.toString().padStart(7, ' ')}    ${desc}`, 40, y);
+  });
+}
+
+// ============================================================================
+// On-Screen Touch Sensor Picker Overlay (4x4 Grid of 16 R56 Sensors)
+// ============================================================================
+function drawSensorPickerModal() {
+  ctx.fillStyle = 'rgba(14, 17, 22, 0.92)';
+  ctx.fillRect(0, 0, 800, 480);
+
+  roundRect(24, 26, 752, 428, 10, UI_PALETTE.bgDark, UI_PALETTE.cardBorder, 1.2);
+
+  let currentArr = sportSlots;
+  if (pickerState.targetMode === 'ANALOG_GAUGES') currentArr = analogSlots;
+  else if (pickerState.targetMode === 'STREET_TACHO') currentArr = streetTachoSlots;
+  else if (pickerState.targetMode === 'STREET_MULTI') currentArr = streetMultiSlots;
+  else if (pickerState.targetMode === 'STREET_DAILY') currentArr = streetSlots;
+  const activeSensorIdx = currentArr[pickerState.slotIndex];
+
+  ctx.font = 'bold 16px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textPrimary;
+  ctx.fillText(`SELECT SENSOR FOR SLOT #${pickerState.slotIndex + 1} (${pickerState.targetMode})`, 48, 54);
+
+  ctx.textAlign = 'center';
+  roundRect(490, 34, 140, 32, 6, UI_PALETTE.cardBg, UI_PALETTE.cardBorder, 1.0);
+  ctx.font = 'bold 12px Consolas, monospace';
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText('DEFAULT LAYOUT', 560, 54);
+
+  roundRect(644, 34, 104, 32, 6, UI_PALETTE.cardBg, UI_PALETTE.cardBorder, 1.0);
+  ctx.fillStyle = UI_PALETTE.textMuted;
+  ctx.fillText('✕ CLOSE', 696, 54);
+
+  const gx = 48, gy = 82, bw = 166, bh = 76, gapX = 12, gapY = 12;
+  for (let i = 0; i < SENSOR_CATALOG.length; i++) {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const bx = gx + col * (bw + gapX);
+    const by = gy + row * (bh + gapY);
+    const spec = SENSOR_CATALOG[i];
+    const isSelected = (i === activeSensorIdx);
+
+    roundRect(bx, by, bw, bh, 6, UI_PALETTE.cardBg, isSelected ? (spec.themeCol || UI_PALETTE.accentNormal) : UI_PALETTE.cardBorder, isSelected ? 2.0 : 1.0);
+    roundRect(bx + 6, by + 10, 3, bh - 20, 1.5, spec.themeCol || UI_PALETTE.accentNormal, null);
+
+    ctx.font = 'bold 13px Consolas, monospace';
+    ctx.fillStyle = isSelected ? UI_PALETTE.textPrimary : (spec.themeCol || UI_PALETTE.textMuted);
+    ctx.fillText(spec.shortName, bx + bw / 2, by + 28);
+
+    ctx.font = 'bold 16px Consolas, monospace';
+    ctx.fillStyle = isSelected ? UI_PALETTE.textPrimary : UI_PALETTE.textMuted;
+    ctx.fillText(`${spec.fmtVal(spec.getVal(state))} ${spec.unit}`, bx + bw / 2, by + 56);
+  }
+  ctx.textAlign = 'left';
+}
+
+canvas.addEventListener('click', (ev) => {
+  const rect = canvas.getBoundingClientRect();
+  const tx = (ev.clientX - rect.left) * (canvas.width / rect.width);
+  const ty = (ev.clientY - rect.top) * (canvas.height / rect.height);
+
+  if (pickerState.active) {
+    if (tx >= 490 && tx <= 630 && ty >= 34 && ty <= 68) {
+      if (pickerState.targetMode === 'SPORT_MATRIX') {
+        sportSlots = [0, 1, 2, 3, 4, 5];
+        localStorage.setItem('r56_sport_slots', JSON.stringify(sportSlots));
+      } else if (pickerState.targetMode === 'ANALOG_GAUGES') {
+        analogSlots = [1, 4, 5];
+        localStorage.setItem('r56_analog_slots', JSON.stringify(analogSlots));
+      } else if (pickerState.targetMode === 'STREET_TACHO') {
+        streetTachoSlots = [5];
+        localStorage.setItem('rx8_street_tacho_slots', JSON.stringify(streetTachoSlots));
+      } else if (pickerState.targetMode === 'STREET_MULTI') {
+        streetMultiSlots = [0, 6, 14, 2, 12];
+        localStorage.setItem('rx8_street_multi_slots', JSON.stringify(streetMultiSlots));
+      } else {
+        streetSlots = [4, 5, 6, 1, 14, 12];
+        localStorage.setItem('r56_street_slots', JSON.stringify(streetSlots));
+      }
+      pickerState.active = false;
+      return;
+    }
+    if ((tx >= 644 && tx <= 748 && ty >= 34 && ty <= 68) || tx < 30 || tx > 770 || ty < 26 || ty > 454) {
+      pickerState.active = false;
+      return;
+    }
+    const gx = 48, gy = 82, bw = 166, bh = 76, gapX = 12, gapY = 12;
+    for (let i = 0; i < SENSOR_CATALOG.length; i++) {
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const bx = gx + col * (bw + gapX);
+      const by = gy + row * (bh + gapY);
+      if (tx >= bx && tx <= bx + bw && ty >= by && ty <= by + bh) {
+        if (pickerState.targetMode === 'SPORT_MATRIX') {
+          sportSlots[pickerState.slotIndex] = i;
+          localStorage.setItem('r56_sport_slots', JSON.stringify(sportSlots));
+        } else if (pickerState.targetMode === 'ANALOG_GAUGES') {
+          analogSlots[pickerState.slotIndex] = i;
+          localStorage.setItem('r56_analog_slots', JSON.stringify(analogSlots));
+        } else if (pickerState.targetMode === 'STREET_TACHO') {
+          streetTachoSlots[pickerState.slotIndex] = i;
+          localStorage.setItem('rx8_street_tacho_slots', JSON.stringify(streetTachoSlots));
+        } else if (pickerState.targetMode === 'STREET_MULTI') {
+          streetMultiSlots[pickerState.slotIndex] = i;
+          localStorage.setItem('rx8_street_multi_slots', JSON.stringify(streetMultiSlots));
+        } else {
+          streetSlots[pickerState.slotIndex] = i;
+          localStorage.setItem('r56_street_slots', JSON.stringify(streetSlots));
+        }
+        pickerState.active = false;
+        return;
+      }
+    }
+    return;
+  }
+
+  // Bottom Touch Bar
+  if (ty >= 415) {
+    if (tx < 210) {
+      currentModeIdx = (currentModeIdx + 1) % MODES.length;
+    } else if (tx >= 214 && tx < 396) {
+      state.peak_rpm = state.rpm;
+      state.peak_boost_bar = state.boost_bar;
+      state.peak_map_kpa = state.map_kpa;
+      state.peak_throttle_pct = state.throttle_pct;
+      state.peak_brake_pct = state.brake_pct;
+      state.peak_coolant_c = state.coolant_c;
+      state.peak_oil_c = state.oil_c;
+      state.peak_iat_c = state.iat_c;
+      state.peak_speed_kmh = state.speed_kmh;
+      state.peak_steer_deg = Math.abs(state.steering_deg);
+      state.peak_lat_g = Math.abs(state.lat_g);
+      state.peak_lon_g = Math.abs(state.lon_g);
+      state.peak_torque_nm = state.engine_torque_nm;
+      state.peak_slip_kmh = 0;
+      gTrail = [];
+    } else if (tx >= 406 && tx < 588) {
+      togglePlaybackMode();
+    } else if (tx >= 598) {
+      state.sd_recording = !state.sd_recording;
+      if (state.sd_recording) state.playback_mode = false;
+    }
+    return;
+  }
+
+  // Tap on customizable cells/dials in STREET_TACHO, STREET_MULTI, SPORT_MATRIX, or ANALOG_GAUGES
+  const mode = MODES[currentModeIdx];
+  if (mode === 'STREET_TACHO') {
+    // Bottom custom slot bar (was TIME)
+    if (tx >= 275 && tx <= 772 && ty >= 340 && ty <= 405) {
+      pickerState.active = true;
+      pickerState.targetMode = 'STREET_TACHO';
+      pickerState.slotIndex = 0;
+    }
+  } else if (mode === 'STREET_MULTI') {
+    // Mid Row 1 (Slot 0: was LAST1 TIME)
+    if (tx >= 285 && tx <= 515 && ty >= 34 && ty <= 132) {
+      pickerState.active = true;
+      pickerState.targetMode = 'STREET_MULTI';
+      pickerState.slotIndex = 0;
+    }
+    // Right Row 1 (Slot 1: was TRIP)
+    else if (tx >= 530 && tx <= 760 && ty >= 34 && ty <= 132) {
+      pickerState.active = true;
+      pickerState.targetMode = 'STREET_MULTI';
+      pickerState.slotIndex = 1;
+    }
+    // Right Row 2 (Slot 2: was BEST TIME)
+    else if (tx >= 530 && tx <= 760 && ty >= 136 && ty <= 236) {
+      pickerState.active = true;
+      pickerState.targetMode = 'STREET_MULTI';
+      pickerState.slotIndex = 2;
+    }
+    // Mid Row 3 (Slot 3: was LAST2 TIME)
+    else if (tx >= 285 && tx <= 515 && ty >= 240 && ty <= 340) {
+      pickerState.active = true;
+      pickerState.targetMode = 'STREET_MULTI';
+      pickerState.slotIndex = 3;
+    }
+    // Bottom Bar (Slot 4: was TIME)
+    else if (tx >= 285 && tx <= 760 && ty >= 344 && ty <= 406) {
+      pickerState.active = true;
+      pickerState.targetMode = 'STREET_MULTI';
+      pickerState.slotIndex = 4;
+    }
+  } else if (mode === 'SPORT_MATRIX' && ty >= 46 && ty <= 402) {
+    const col = (tx < 400) ? 0 : 1;
+    let row = 0;
+    if (ty >= 286) row = 2;
+    else if (ty >= 166) row = 1;
+    pickerState.active = true;
+    pickerState.targetMode = 'SPORT_MATRIX';
+    pickerState.slotIndex = row * 2 + col;
+  } else if (mode === 'ANALOG_GAUGES' && ty >= 45 && ty <= 295) {
+    let dialIdx = 0;
+    if (tx >= 530) dialIdx = 2;
+    else if (tx >= 270) dialIdx = 1;
+    pickerState.active = true;
+    pickerState.targetMode = 'ANALOG_GAUGES';
+    pickerState.slotIndex = dialIdx;
+  }
+});
+
+function loop(nowMs) {
+  stepPhysicsAndEmitCan(nowMs);
+  const mode = MODES[currentModeIdx];
+  if (mode === 'STREET_TACHO') drawStreetTachoView(nowMs);
+  else if (mode === 'STREET_MULTI') drawStreetMultiView(nowMs);
+  else if (mode === 'SPORT_MATRIX') drawSportMatrixView(nowMs);
+  else if (mode === 'ANALOG_GAUGES') drawAnalogGaugesView(nowMs);
+  else if (mode === 'CHASSIS_WHEELS') drawChassisWheelsView(nowMs);
+  else if (mode === 'CAN_MONITOR') drawCanMonitor(nowMs);
+  else drawStreetTachoView(nowMs);
+
+  if (pickerState.active) {
+    drawSensorPickerModal();
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
