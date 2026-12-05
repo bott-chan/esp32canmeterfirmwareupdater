@@ -3,6 +3,7 @@
 #include <driver/twai.h>
 #include "board_waveshare_43b.h"
 #include "rx8_can_decoder.h"
+#include "rx8_logo_bitmap.h"
 
 static LGFX_Waveshare_43B lcd;
 static LGFX_Sprite canvas;
@@ -704,9 +705,9 @@ static void format_sensor_num_and_unit(const rx8_meter_state_t &st, uint8_t sens
 }
 
 // ============================================================================
-// MODE 0 (STARTUP): R35 GT-R STYLE GR COPEN CLUSTER + GR LOGO + BOTTOM DOCK
+// MODE 0 (STARTUP): R35 GT-R STYLE RX-8 CLUSTER + RX-8 LOGO + BOTTOM DOCK
 // Faithfully matches esp32-r35-meter/index.html, shifted -30px vertically
-// so all 5 dials + GR logo sit cleanly above the permanent bottom dock (y>=426)
+// so all 5 dials + RX-8 logo sit cleanly above the permanent bottom dock (y>=426)
 // ============================================================================
 static LGFX_Sprite s_r35_bg_spr;
 static bool        s_r35_bg_tried = false;
@@ -970,6 +971,8 @@ static void build_r35_static_scene(GFX &gfx) {
                                     it_txt, it_val, it_col, 3, ui_str("INTAKE", "吸気温"), 336, "", 0);
     }
 
+    // 6. BOTTOM-RIGHT: RX-8 EMBLEM LOGO (124x20 at x=668, y=376, clear of INTAKE gauge & dock y>=426)
+    draw_rx8_logo(gfx, 668, 376, R35_COLOR_DASH_BG);
 }
 
 struct R35Rect {
@@ -1807,7 +1810,7 @@ static void draw_street_multi_view(const rx8_meter_state_t &st, uint32_t now_ms)
 }
 
 // ============================================================================
-// MODE 3: DEFI CIRCUIT DUAL-RING TACHO VIEW (Pure Black BG + GR Center Logo)
+// MODE 3: DEFI CIRCUIT DUAL-RING TACHO VIEW (Pure Black BG + RX-8 Center Logo)
 // Outer ring: 0..9 x1000 RPM | Inner ring: 0..10 x100 RPM | Selectable aux + bottom bar
 // ============================================================================
 static uint16_t s_cir_out_col[2][45];
@@ -1943,8 +1946,9 @@ static void draw_defi_circuit_view(const rx8_meter_state_t &st, uint32_t now_ms)
         r35_draw_arc_band(canvas, cx, cy, 117, 120, 135.0f, 335.0f, 0x05FF);
         r35_draw_arc_band(canvas, cx, cy, 79,  81,  0.0f, 360.0f, 0xFFFF);
 
-        // 2. Center Orb (Pure Black only, no logo)
+        // 2. Center Orb (Pure Black + RX-8 Emblem Logo)
         canvas.fillCircle(cx, cy, 78, 0x0000);
+        draw_rx8_logo(canvas, cx - RX8_LOGO_W / 2, cy - RX8_LOGO_H / 2 - 2, 0x0000);
 
         // 3. RPM Unit Micro-Labels ("x100 RPM" / "x1000 RPM") above SPEED banner
         canvas.setFont(&fonts::Font0);
@@ -1972,7 +1976,7 @@ static void draw_defi_circuit_view(const rx8_meter_state_t &st, uint32_t now_ms)
         if (u0[0] != '\0') canvas.drawString(u0, 772, 20);
         if (u1[0] != '\0') canvas.drawString(u1, 772, 130);
 
-        // 5. Restrained Slanted SPEED + Slot 2 Banner (clear of GR Logo)
+        // 5. Restrained Slanted SPEED + Slot 2 Banner (clear of RX-8 Logo)
         canvas.fillTriangle(296, 238, 784, 238, 784, 340, 0x0000);
         canvas.fillTriangle(296, 238, 784, 340, 322, 340, 0x0000);
 
