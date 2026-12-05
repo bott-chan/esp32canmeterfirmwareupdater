@@ -128,7 +128,7 @@ static void load_user_prefs() {
 
 static void save_user_prefs(bool include_mode) {
     Preferences prefs;
-    if (!prefs.begin("grvehicle_cfg", false)) return;
+    if (!prefs.begin(VEHICLE_NVS_NAMESPACE, false)) return;
     prefs.putUChar("ver", 1);
     prefs.putUChar("lang", g_lang_ja ? 1 : 0);
     prefs.putBytes("sport",  g_sport_slots,        6);
@@ -144,7 +144,7 @@ static void save_user_prefs(bool include_mode) {
 
 static void save_mode_pref(ScreenMode mode) {
     Preferences prefs;
-    if (!prefs.begin("grvehicle_cfg", false)) return;
+    if (!prefs.begin(VEHICLE_NVS_NAMESPACE, false)) return;
     prefs.putUChar("ver", 1);
     prefs.putUChar("mode", (uint8_t)mode);
     prefs.end();
@@ -3013,7 +3013,7 @@ void loop() {
         }
     }
 
-    if (s_mode_dirty && (now_ms - s_mode_dirty_ms >= 1500)) {
+    if (s_mode_dirty && (now_ms - s_mode_dirty_ms >= 500)) {
         save_mode_pref(g_screen_mode);
         s_mode_dirty = false;
     }

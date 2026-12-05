@@ -1,6 +1,6 @@
 {
-  "name": "Mazda RX-8 CAN Meter v2.0.1 (Waveshare 4.3B)",
-  "version": "2.0.1",
+  "name": "Mazda RX-8 CAN Meter v2.0.2 (Waveshare 4.3B)",
+  "version": "2.0.2",
   "new_install_prompt_erase": false,
   "builds": [
     {

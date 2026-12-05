@@ -432,12 +432,12 @@
           <span class="ver-pill">v2.0.0</span>
         </div>
         <p class="card-sub" data-i18n="grDesc">
-          GRロゴ入り8タブ構成・Defi DSDF風CIRCUIT画面・イルミ連動減光・日本語/英語切替・NVS設定保存対応。
+          GRロゴ入り8タブ構成・Defi DSDF風CIRCUIT画面・日本語/英語切替・NVS設定保存対応。
         </p>
         <div class="tag-list">
           <span class="tag" data-i18n="tag8tab">全8タブ</span>
           <span class="tag" data-i18n="tagGrLogo">GRロゴあり</span>
-          <span class="tag" data-i18n="tagIllum">イルミ減光</span>
+          <span class="tag" data-i18n="tagNvs">NVS保存</span>
           <span class="tag">JP / EN</span>
         </div>
       </button>
@@ -448,15 +448,15 @@
             <div class="card-title">Mazda RX-8</div>
             <div class="card-sub">SE3P 6MT (13B-MSP NA 9,000RPM)</div>
           </div>
-          <span class="ver-pill">v2.0.1</span>
+          <span class="ver-pill">v2.0.2</span>
         </div>
         <p class="card-sub" data-i18n="rx8Desc">
-          RX-8専用9,000RPM＆負圧計対応・RX-8ロゴ入り表示・イルミ連動減光・日本語/英語切替・NVS保存対応。
+          RX-8専用9,000RPM＆負圧計対応・RX-8ロゴ入り表示・日本語/英語切替・NVS保存対応。
         </p>
         <div class="tag-list">
           <span class="tag" data-i18n="tag8tab2">全8タブ</span>
           <span class="tag" data-i18n="tagNoLogo">RX-8ロゴ入り</span>
-          <span class="tag" data-i18n="tagIllum2">イルミ減光</span>
+          <span class="tag" data-i18n="tagNvs2">NVS保存</span>
           <span class="tag">JP / EN</span>
         </div>
       </button>
@@ -467,7 +467,7 @@
             <div class="card-title" data-i18n="tplTitle">汎用テンプレート</div>
             <div class="card-sub">Generic OBD-II (ISO 15765-4 500kbps)</div>
           </div>
-          <span class="ver-pill">v2.0.0</span>
+          <span class="ver-pill">v2.0.1</span>
         </div>
         <p class="card-sub" data-i18n="tplDesc">
           他車種移植・開発ベースの標準OBD-II CAN構成。8タブゼロフリッカーUI・日本語/英語切替・NVS保存搭載。
@@ -568,15 +568,15 @@
       },
       rx8: {
         manifest: "./manifest_rx8.json",
-        nameJa: "Mazda RX-8 (SE3P 6MT) — v2.0.1",
-        nameEn: "Mazda RX-8 (SE3P 6MT) — v2.0.1",
+        nameJa: "Mazda RX-8 (SE3P 6MT) — v2.0.2",
+        nameEn: "Mazda RX-8 (SE3P 6MT) — v2.0.2",
         descJa: "Waveshare ESP32-S3-Touch-LCD-4.3B 用最新ビルド（manifest_rx8.json）",
         descEn: "Latest build for Waveshare ESP32-S3-Touch-LCD-4.3B (manifest_rx8.json)"
       },
       template: {
         manifest: "./manifest_template.json",
-        nameJa: "汎用テンプレート (Generic OBD-II) — v2.0.0",
-        nameEn: "Generic Template (OBD-II Base) — v2.0.0",
+        nameJa: "汎用テンプレート (Generic OBD-II) — v2.0.1",
+        nameEn: "Generic Template (OBD-II Base) — v2.0.1",
         descJa: "Waveshare ESP32-S3-Touch-LCD-4.3B 用最新ビルド（manifest_template.json）",
         descEn: "Latest build for Waveshare ESP32-S3-Touch-LCD-4.3B (manifest_template.json)"
       }
@@ -588,8 +588,8 @@
         title: "ESP32 CANメーター Webアップデーター",
         subtitle: "PlatformIO や開発環境なしで、Chrome / Edge から直接最新ファームウェアを書き込めます。",
         selectSection: "1. 車種・ファームウェアを選択",
-        grDesc: "GRロゴ入り8タブ構成・Defi DSDF風CIRCUIT画面・イルミ連動減光・日本語/英語切替・NVS設定保存対応。",
-        rx8Desc: "RX-8専用9,000RPM＆負圧計対応・RX-8ロゴ入り表示・イルミ連動減光・日本語/英語切替・NVS保存対応。",
+        grDesc: "GRロゴ入り8タブ構成・Defi DSDF風CIRCUIT画面・日本語/英語切替・NVS設定保存対応。",
+        rx8Desc: "RX-8専用9,000RPM＆負圧計対応・RX-8ロゴ入り表示・日本語/英語切替・NVS保存対応。",
         tplTitle: "汎用テンプレート",
         tplDesc: "他車種移植・開発ベースの標準OBD-II CAN構成。8タブゼロフリッカーUI・日本語/英語切替・NVS保存搭載。",
         tag8tab: "全8タブ",
@@ -598,8 +598,8 @@
         tagGrLogo: "GRロゴあり",
         tagNoLogo: "RX-8ロゴ入り",
         tagNoLogo2: "ロゴなし",
-        tagIllum: "イルミ減光",
-        tagIllum2: "イルミ減光",
+        tagNvs: "NVS保存",
+        tagNvs2: "NVS保存",
         selectedLabel: "選択中のファームウェア",
         flashBtn: "USB接続して書き込む / アップデート",
         unsupportedMsg: "このブラウザは Web Serial に未対応です。PC版の Google Chrome または Microsoft Edge で開いてください。",
@@ -621,8 +621,8 @@
         title: "ESP32 CAN Meter Web Flasher",
         subtitle: "Flash or update the latest meter firmware directly from Chrome or Edge — no PlatformIO or IDE needed.",
         selectSection: "1. Select Vehicle Firmware",
-        grDesc: "8-tab UI with GR logo, Defi DSDF style CIRCUIT view, illumination dimming, JP/EN switch, and NVS persistence.",
-        rx8Desc: "RX-8 9,000 RPM & vacuum gauge, RX-8 emblem logo, illumination dimming, JP/EN switch, and NVS save.",
+        grDesc: "8-tab UI with GR logo, Defi DSDF style CIRCUIT view, JP/EN switch, and NVS persistence.",
+        rx8Desc: "RX-8 9,000 RPM & vacuum gauge, RX-8 emblem logo, JP/EN switch, and NVS save.",
         tplTitle: "Generic Template",
         tplDesc: "Generic ISO 15765-4 OBD-II CAN base for porting to other vehicles. Zero-flicker 8-tab UI with JP/EN and NVS.",
         tag8tab: "8 Tabs",
@@ -631,8 +631,8 @@
         tagGrLogo: "GR Logo",
         tagNoLogo: "RX-8 Logo",
         tagNoLogo2: "No Logo",
-        tagIllum: "Illum Dim",
-        tagIllum2: "Illum Dim",
+        tagNvs: "NVS Save",
+        tagNvs2: "NVS Save",
         selectedLabel: "Selected Firmware",
         flashBtn: "Connect USB & Flash / Update",
         unsupportedMsg: "Web Serial is not supported in this browser. Please open this page in desktop Google Chrome or Microsoft Edge.",
