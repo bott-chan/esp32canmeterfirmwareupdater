@@ -274,18 +274,48 @@ static void step_copen_simulation(copen_meter_state_t *st, uint32_t now_ms) {
 
 static inline void transition_from_sim_to_live(copen_meter_state_t *st) {
     if (st->sim_mode) {
-        st->sim_mode      = false;
-        st->rpm              = 0.0f;
-        st->speed_kmh        = 0.0f;
-        st->throttle_pct     = 0.0f;
-        st->brake_pct        = 0.0f;
-        st->steering_deg     = 0.0f;
-        st->lat_g            = 0.0f;
-        st->lon_g            = 0.0f;
-        st->yaw_rate_dps     = 0.0f;
-        st->gear_char        = 'N';
-        st->reverse_engaged  = false;
-        st->clutch_pressed   = false;
+        st->sim_mode           = false;
+        st->rpm                = 0.0f;
+        st->speed_kmh          = 0.0f;
+        st->boost_bar          = -0.60f;
+        st->map_kpa            = st->baro_kpa - 60.0f;
+        st->throttle_pct       = 0.0f;
+        st->brake_pct          = 0.0f;
+        st->steering_deg       = 0.0f;
+        st->lat_g              = 0.0f;
+        st->lon_g              = 0.0f;
+        st->yaw_rate_dps       = 0.0f;
+        st->coolant_c          = 0.0f;
+        st->oil_c              = 0.0f;
+        st->iat_c              = 0.0f;
+        st->ign_timing_deg     = 0.0f;
+        st->engine_torque_nm   = 0.0f;
+        st->gear_char          = 'N';
+        st->gear_num           = 0;
+        st->reverse_engaged    = false;
+        st->clutch_pressed     = false;
+        st->brake_pressed      = false;
+        st->vsc_active         = false;
+        st->prev_speed_ms      = 0;
+        st->prev_speed_kmh     = 0.0f;
+        st->spd_win_head       = 0;
+        st->spd_win_count      = 0;
+        st->has_native_rpm     = false;
+        st->has_native_wheels  = false;
+        st->has_native_g_sensor = false;
+        st->has_obd_coolant    = false;
+        st->has_obd_oil        = false;
+        st->has_obd_map        = false;
+        st->has_obd_iat        = false;
+        st->has_obd_ign        = false;
+        st->has_obd_batt       = false;
+        st->has_obd_thr_abs    = false;
+        st->has_obd_rel_thr    = false;
+        st->has_obd_pedal_d    = false;
+        st->has_live_rpm       = false;
+        st->has_live_speed     = false;
+        st->has_live_thr       = false;
+        copen_clear_peaks_to_min(st);
     }
 }
 
@@ -298,10 +328,11 @@ static void can_task(void *pvParameters) {
     uint32_t last_probe_ms    = 0;
     uint32_t last_sim_ms      = 0;
     uint32_t last_bus_chk_ms  = 0;
-    uint8_t  fast_step        = 0;
+    uint32_t poll_tick        = 0;
+    uint8_t  fast_idx         = 0;
     uint8_t  slow_step        = 0;
     const uint8_t fast_pids[4] = { 0x0C, 0x0D, 0x0B, 0x11 }; // RPM, Speed, MAP/Boost, Throttle
-    const uint8_t slow_pids[6] = { 0x05, 0x0F, 0x0E, 0x42, 0x33, 0x5C }; // Coolant, IAT, Ign, Batt, Baro, Oil
+    const uint8_t slow_pids[8] = { 0x05, 0x0F, 0x0E, 0x42, 0x33, 0x5C, 0x45, 0x49 }; // Coolant, IAT, Ign, Batt, Baro, Oil, RelThr, PedalD
 
     for (;;) {
         uint32_t now_ms = millis();
@@ -359,21 +390,33 @@ static void can_task(void *pvParameters) {
 
             // Active OBD-II ISO 15765-4 PID polling on live car
             if (!g_meter_state.listen_only_mode && g_has_seen_live_can && !g_meter_state.sim_mode) {
-                uint32_t poll_interval = g_meter_state.has_native_rpm ? 150 : 35;
+                uint32_t poll_interval = g_meter_state.has_native_rpm ? 90 : 30;
                 if (now_ms - last_poll_ms >= poll_interval) {
                     last_poll_ms = now_ms;
                     uint8_t pid;
                     if (!g_meter_state.has_native_rpm) {
-                        // Interleave fast powertrain PIDs (3:1) with slow thermal/volt PIDs
-                        if ((fast_step & 0x03) == 3) {
-                            pid = slow_pids[slow_step++ % 6];
+                        // Interleave fast powertrain PIDs (4:1) with slow thermal/volt/ext-thr PIDs
+                        if ((poll_tick % 5) == 4) {
+                            pid = slow_pids[slow_step++ % 8];
                         } else {
-                            pid = fast_pids[fast_step % 4];
+                            uint8_t fslot = fast_idx++ & 0x03;
+                            pid = fast_pids[fslot];
+                            if (fslot == 3) {
+                                if (g_meter_state.has_obd_rel_thr) {
+                                    pid = 0x45;
+                                } else if (g_meter_state.has_obd_pedal_d && !g_meter_state.has_obd_thr_abs) {
+                                    pid = 0x49;
+                                }
+                            }
                         }
-                        fast_step++;
                     } else {
-                        pid = slow_pids[slow_step++ % 6];
+                        if ((poll_tick & 1U) == 0) {
+                            pid = 0x0B; // Keep Boost/MAP fast even if native RPM/Speed is present
+                        } else {
+                            pid = slow_pids[slow_step++ % 8];
+                        }
                     }
+                    poll_tick++;
                     twai_message_t tx_msg = {};
                     copen_build_obd_pid_request(pid, &tx_msg.identifier, &tx_msg.data_length_code, tx_msg.data);
                     twai_transmit(&tx_msg, 0);
@@ -470,10 +513,13 @@ static void draw_sram_text_box(
 // ============================================================================
 // Pro Motorsport Header & Bottom Dock Bar (Shared across views)
 // ============================================================================
+static uint32_t g_peak_reset_flash_ms = 0;
+
 static void draw_bottom_dock_only(const copen_meter_state_t &st) {
     (void)st;
     const int dock_xs[3] = { 22, 279, 536 };
     const int dock_w = 242, dock_h = 44, dock_y = 426;
+    bool rst_flash = (g_peak_reset_flash_ms != 0 && (uint32_t)(millis() - g_peak_reset_flash_ms) < 900UL);
 
     // 1. Mode / Tab Switch Button
     canvas.fillRoundRect(dock_xs[0], dock_y, dock_w, dock_h, 6, UI_COLOR_CARD_BG);
@@ -484,12 +530,15 @@ static void draw_bottom_dock_only(const copen_meter_state_t &st) {
     canvas.setTextColor(UI_COLOR_TEXT_PRIMARY);
     canvas.drawString(current_mode_label(), dock_xs[0] + dock_w / 2, dock_y + dock_h / 2);
 
-    // 2. Peak Reset Button
+    // 2. Peak Reset Button (Active Amber border + Bright White label + Green confirmation flash)
+    uint16_t rst_border = rst_flash ? UI_COLOR_ACCEL_GREEN : UI_COLOR_ACCENT_WARN;
+    uint16_t rst_text   = rst_flash ? UI_COLOR_ACCEL_GREEN : UI_COLOR_TEXT_PRIMARY;
     canvas.fillRoundRect(dock_xs[1], dock_y, dock_w, dock_h, 6, UI_COLOR_CARD_BG);
-    canvas.drawRoundRect(dock_xs[1], dock_y, dock_w, dock_h, 6, UI_COLOR_CARD_BORDER);
+    canvas.drawRoundRect(dock_xs[1], dock_y, dock_w, dock_h, 6, rst_border);
     canvas.setFont(ui_font_sm());
-    canvas.setTextColor(UI_COLOR_TEXT_MUTED);
-    canvas.drawString(ui_str("PEAK RESET", "ピークリセット"), dock_xs[1] + dock_w / 2, dock_y + dock_h / 2);
+    canvas.setTextColor(rst_text);
+    canvas.drawString(rst_flash ? ui_str("RESET OK!", "リセット完了!") : ui_str("PEAK RESET", "ピークリセット"),
+                      dock_xs[1] + dock_w / 2, dock_y + dock_h / 2);
 
     // 3. Language Toggle Button (EN / 日本語)
     canvas.fillRoundRect(dock_xs[2], dock_y, dock_w, dock_h, 6, UI_COLOR_CARD_BG);
@@ -500,7 +549,8 @@ static void draw_bottom_dock_only(const copen_meter_state_t &st) {
 }
 
 static void update_dock_if_needed(const copen_meter_state_t &st, uint8_t buf_idx, bool force) {
-    uint32_t dock_sig = ((uint32_t)g_screen_mode & 0x0Fu) | (g_lang_ja ? 0x10u : 0u);
+    bool rst_flash = (g_peak_reset_flash_ms != 0 && (uint32_t)(millis() - g_peak_reset_flash_ms) < 900UL);
+    uint32_t dock_sig = ((uint32_t)g_screen_mode & 0x0Fu) | (g_lang_ja ? 0x10u : 0u) | (rst_flash ? 0x20u : 0u);
     if (force || dock_sig != s_fb_dock_sig[buf_idx]) {
         s_fb_dock_sig[buf_idx] = dock_sig;
         draw_bottom_dock_only(st);
@@ -595,12 +645,14 @@ static void get_sensor_display_params(
             snprintf(val_buf, val_len, "%4.0f rpm", st.rpm);
             snprintf(peak_buf, peak_len, "PK:%4.0f", st.peak_rpm);
             break;
-        case SENS_BOOST:
-            *cur_val = st.boost_bar; *peak_val = st.peak_boost_bar; *min_val = -1.0f; *max_val = 2.0f; *warn_t = COPEN_WARN_BOOST_WARN_BAR; *crit_t = COPEN_WARN_BOOST_CRIT_BAR;
+        case SENS_BOOST: {
+            float pb = (st.peak_boost_bar > -1.0f) ? st.peak_boost_bar : st.boost_bar;
+            *cur_val = st.boost_bar; *peak_val = pb; *min_val = -1.0f; *max_val = 2.0f; *warn_t = COPEN_WARN_BOOST_WARN_BAR; *crit_t = COPEN_WARN_BOOST_CRIT_BAR;
             *base_col = UI_COLOR_BOOST_CYAN; *mid_col = UI_COLOR_ACCENT_WARN;
             snprintf(val_buf, val_len, "%+5.2f bar", st.boost_bar);
-            snprintf(peak_buf, peak_len, "PK:%+4.2f", st.peak_boost_bar);
+            snprintf(peak_buf, peak_len, "PK:%+4.2f", pb);
             break;
+        }
         case SENS_ACCEL:
             *cur_val = st.throttle_pct; *peak_val = st.peak_throttle_pct; *min_val = 0; *max_val = 100; *warn_t = 101; *crit_t = 102;
             *base_col = UI_COLOR_ACCEL_GREEN; *mid_col = UI_COLOR_ACCENT_WARN;
@@ -613,33 +665,39 @@ static void get_sensor_display_params(
             snprintf(val_buf, val_len, "%3.0f %%", st.brake_pct);
             snprintf(peak_buf, peak_len, "PK:%3.0f%%", st.peak_brake_pct);
             break;
-        case SENS_WATER:
-            *cur_val = st.coolant_c; *peak_val = st.peak_coolant_c; *min_val = 40; *max_val = 130; *warn_t = COPEN_WARN_COOLANT_WARN_C; *crit_t = COPEN_WARN_COOLANT_CRIT_C;
+        case SENS_WATER: {
+            float pw = (st.peak_coolant_c > -39.0f) ? st.peak_coolant_c : st.coolant_c;
+            *cur_val = st.coolant_c; *peak_val = pw; *min_val = 40; *max_val = 130; *warn_t = COPEN_WARN_COOLANT_WARN_C; *crit_t = COPEN_WARN_COOLANT_CRIT_C;
             *base_col = UI_COLOR_WATER_BLUE; *mid_col = UI_COLOR_ACCENT_WARN;
             snprintf(val_buf, val_len, "%3.0f C", st.coolant_c);
-            snprintf(peak_buf, peak_len, "PK:%3.0fC", st.peak_coolant_c);
+            snprintf(peak_buf, peak_len, "PK:%3.0fC", pw);
             break;
-        case SENS_OIL:
-            *cur_val = st.oil_c; *peak_val = st.peak_oil_c; *min_val = 40; *max_val = 140; *warn_t = COPEN_WARN_OIL_WARN_C; *crit_t = COPEN_WARN_OIL_CRIT_C;
+        }
+        case SENS_OIL: {
+            float po = (st.peak_oil_c > -39.0f) ? st.peak_oil_c : st.oil_c;
+            *cur_val = st.oil_c; *peak_val = po; *min_val = 40; *max_val = 140; *warn_t = COPEN_WARN_OIL_WARN_C; *crit_t = COPEN_WARN_OIL_CRIT_C;
             *base_col = UI_COLOR_OIL_AMBER; *mid_col = UI_COLOR_ACCENT_WARN;
             snprintf(val_buf, val_len, "%3.0f C", st.oil_c);
-            snprintf(peak_buf, peak_len, "PK:%3.0fC", st.peak_oil_c);
+            snprintf(peak_buf, peak_len, "PK:%3.0fC", po);
             break;
-        case SENS_IAT:
-            *cur_val = st.iat_c; *peak_val = st.peak_iat_c; *min_val = 0; *max_val = 80; *warn_t = COPEN_WARN_IAT_WARN_C; *crit_t = COPEN_WARN_IAT_CRIT_C;
+        }
+        case SENS_IAT: {
+            float pi = (st.peak_iat_c > -39.0f) ? st.peak_iat_c : st.iat_c;
+            *cur_val = st.iat_c; *peak_val = pi; *min_val = 0; *max_val = 80; *warn_t = COPEN_WARN_IAT_WARN_C; *crit_t = COPEN_WARN_IAT_CRIT_C;
             *base_col = UI_COLOR_WATER_BLUE; *mid_col = UI_COLOR_ACCENT_WARN;
             snprintf(val_buf, val_len, "%3.0f C", st.iat_c);
-            snprintf(peak_buf, peak_len, "PK:%3.0fC", st.peak_iat_c);
+            snprintf(peak_buf, peak_len, "PK:%3.0fC", pi);
             break;
+        }
         case SENS_SPEED:
             *cur_val = st.speed_kmh; *peak_val = st.peak_speed_kmh; *min_val = 0; *max_val = 180; *warn_t = 181; *crit_t = 182;
             snprintf(val_buf, val_len, "%3.0f km/h", st.speed_kmh);
             snprintf(peak_buf, peak_len, "PK:%3.0f", st.peak_speed_kmh);
             break;
         case SENS_STEER:
-            *cur_val = st.steering_deg; *peak_val = st.steering_deg; *min_val = -360; *max_val = 360; *warn_t = 361; *crit_t = 362;
+            *cur_val = st.steering_deg; *peak_val = st.peak_steer_deg; *min_val = -360; *max_val = 360; *warn_t = 361; *crit_t = 362;
             snprintf(val_buf, val_len, "%+4.0f deg", st.steering_deg);
-            snprintf(peak_buf, peak_len, "STEER");
+            snprintf(peak_buf, peak_len, "PK:%3.0fd", st.peak_steer_deg);
             break;
         case SENS_LAT_G:
             *cur_val = fabsf(st.lat_g); *peak_val = st.peak_lat_g; *min_val = 0; *max_val = 1.5f; *warn_t = 1.51f; *crit_t = 1.52f;
@@ -654,29 +712,33 @@ static void get_sensor_display_params(
         case SENS_TORQUE:
             *cur_val = st.engine_torque_nm; *peak_val = st.peak_torque_nm; *min_val = 0; *max_val = 140; *warn_t = 141; *crit_t = 142;
             snprintf(val_buf, val_len, "%3.0f Nm", st.engine_torque_nm);
-            snprintf(peak_buf, peak_len, "KF-VET TRQ");
+            snprintf(peak_buf, peak_len, "PK:%3.0fNm", st.peak_torque_nm);
             break;
-        case SENS_IGN:
-            *cur_val = st.ign_timing_deg; *peak_val = st.ign_timing_deg; *min_val = -10; *max_val = 45; *warn_t = 46; *crit_t = 47;
+        case SENS_IGN: {
+            float pign = (st.peak_ign_deg > -63.0f) ? st.peak_ign_deg : st.ign_timing_deg;
+            *cur_val = st.ign_timing_deg; *peak_val = pign; *min_val = -10; *max_val = 45; *warn_t = 46; *crit_t = 47;
             snprintf(val_buf, val_len, "%+4.1f deg", st.ign_timing_deg);
-            snprintf(peak_buf, peak_len, "IGN ADV");
+            snprintf(peak_buf, peak_len, "PK:%+.0fd", pign);
             break;
+        }
         case SENS_MAP:
             *cur_val = st.map_kpa; *peak_val = st.peak_map_kpa; *min_val = 20; *max_val = 260; *warn_t = 225; *crit_t = 250;
             snprintf(val_buf, val_len, "%3.0f kPa", st.map_kpa);
-            snprintf(peak_buf, peak_len, "ABS MAP");
+            snprintf(peak_buf, peak_len, "PK:%3.0fkPa", st.peak_map_kpa);
             break;
-        case SENS_BATT:
-            *cur_val = st.battery_v; *peak_val = st.battery_v; *min_val = 11.0f; *max_val = 15.5f; *warn_t = 14.8f; *crit_t = 15.2f;
+        case SENS_BATT: {
+            float pbat = (st.peak_batt_v > 0.1f) ? st.peak_batt_v : st.battery_v;
+            *cur_val = st.battery_v; *peak_val = pbat; *min_val = 11.0f; *max_val = 15.5f; *warn_t = 14.8f; *crit_t = 15.2f;
             *base_col = UI_COLOR_ACCEL_GREEN;
             snprintf(val_buf, val_len, "%4.2f V", st.battery_v);
-            snprintf(peak_buf, peak_len, "BATT OK");
+            snprintf(peak_buf, peak_len, "PK:%4.2fV", pbat);
             break;
+        }
         default: {
             float slip = fabsf(fmaxf(st.wheel_fl_kmh, st.wheel_fr_kmh) - fminf(st.wheel_rl_kmh, st.wheel_rr_kmh));
             *cur_val = slip; *peak_val = st.peak_slip_kmh; *min_val = 0; *max_val = 15.0f; *warn_t = 3.5f; *crit_t = 7.0f;
             snprintf(val_buf, val_len, "%4.1f km/h", slip);
-            snprintf(peak_buf, peak_len, "SLIP DIFF");
+            snprintf(peak_buf, peak_len, "PK:%4.1f", st.peak_slip_kmh);
             break;
         }
     }
@@ -1011,15 +1073,19 @@ static bool     s_r35_fb_synced[2]        = { false, false };
 static bool     s_r35_prev_valid[2]       = { false, false };
 static bool     s_r35_prev_warn[2]        = { false, false };
 static R35Rect  s_r35_prev_needle_rect[2][5];
+static R35Rect  s_r35_prev_bst_pk[2];
+static bool     s_r35_prev_bst_pk_valid[2] = { false, false };
 static uint32_t s_r35_dock_sig[2]         = { 0xFFFFFFFFu, 0xFFFFFFFFu };
 
 static inline void r35_invalidate_fb_cache() {
-    s_r35_fb_synced[0]  = false;
-    s_r35_fb_synced[1]  = false;
-    s_r35_prev_valid[0] = false;
-    s_r35_prev_valid[1] = false;
-    s_r35_dock_sig[0]   = 0xFFFFFFFFu;
-    s_r35_dock_sig[1]   = 0xFFFFFFFFu;
+    s_r35_fb_synced[0]        = false;
+    s_r35_fb_synced[1]        = false;
+    s_r35_prev_valid[0]       = false;
+    s_r35_prev_valid[1]       = false;
+    s_r35_prev_bst_pk_valid[0] = false;
+    s_r35_prev_bst_pk_valid[1] = false;
+    s_r35_dock_sig[0]         = 0xFFFFFFFFu;
+    s_r35_dock_sig[1]         = 0xFFFFFFFFu;
 }
 
 static void r35_restore_rect(uint16_t *dst_fb, const uint16_t *src_bg, int x, int y, int w, int h) {
@@ -1125,17 +1191,22 @@ static void draw_r35_cluster_view(const copen_meter_state_t &st, uint32_t now_ms
             canvas.setTextDatum(textdatum_t::top_left);
             canvas.setTextColor(UI_COLOR_TEXT_MUTED);
             canvas.drawString("GR COPEN 5MT", 22, 9);
-            s_r35_fb_synced[buf_idx]  = true;
-            s_r35_prev_valid[buf_idx] = false;
-            s_r35_prev_warn[buf_idx]  = false;
-            s_r35_dock_sig[buf_idx]   = 0xFFFFFFFFu;
+            s_r35_fb_synced[buf_idx]        = true;
+            s_r35_prev_valid[buf_idx]       = false;
+            s_r35_prev_bst_pk_valid[buf_idx] = false;
+            s_r35_prev_warn[buf_idx]        = false;
+            s_r35_dock_sig[buf_idx]         = 0xFFFFFFFFu;
         } else {
-            // Incremental restore of only dynamic regions (needles + MFD + 3 sub-readouts)
+            // Incremental restore of only dynamic regions (needles + boost peak marker + MFD + 3 sub-readouts)
             if (s_r35_prev_valid[buf_idx]) {
                 for (int i = 0; i < 5; i++) {
                     const R35Rect &nr = s_r35_prev_needle_rect[buf_idx][i];
                     r35_restore_rect(dst_fb, src_bg, nr.x, nr.y, nr.w, nr.h);
                 }
+            }
+            if (s_r35_prev_bst_pk_valid[buf_idx]) {
+                const R35Rect &pk = s_r35_prev_bst_pk[buf_idx];
+                r35_restore_rect(dst_fb, src_bg, pk.x, pk.y, pk.w, pk.h);
             }
             r35_restore_rect(dst_fb, src_bg, 380, 252, 140, 108); // MFD gear, speed, SHIFT pill
             r35_restore_rect(dst_fb, src_bg, 582, 140, 64, 24);   // WATER digital
@@ -1243,6 +1314,18 @@ static void draw_r35_cluster_view(const copen_meter_state_t &st, uint32_t now_ms
     s_r35_prev_needle_rect[buf_idx][2] = r35_draw_needle_and_cap(614, 108, wt_deg,  58,  0, 3, 10,  7);
     s_r35_prev_needle_rect[buf_idx][3] = r35_draw_needle_and_cap(726, 210, bst_deg, 58,  0, 3, 10,  7);
     s_r35_prev_needle_rect[buf_idx][4] = r35_draw_needle_and_cap(614, 312, iat_deg, 58,  0, 3, 10,  7);
+
+    // Draw R35 Boost Peak Hold marker dot on the Boost sub-gauge
+    float bst_pk_val = (st.peak_boost_bar > -1.0f) ? st.peak_boost_bar : st.boost_bar;
+    float bst_pk_deg = r35_val_to_deg(bst_pk_val, -1.0f, 2.0f, 140.0f, 260.0f);
+    float bst_pk_rad = bst_pk_deg * (PI / 180.0f);
+    int bpk_x = 726 + (int)roundf(cosf(bst_pk_rad) * 52.0f);
+    int bpk_y = 210 + (int)roundf(sinf(bst_pk_rad) * 52.0f);
+    canvas.fillCircle(bpk_x, bpk_y, 3, UI_COLOR_ACCENT_WARN);
+    canvas.drawCircle(bpk_x, bpk_y, 3, 0xFFFF);
+    s_r35_prev_bst_pk[buf_idx]       = { (int16_t)(bpk_x - 4), (int16_t)(bpk_y - 4), 9, 9 };
+    s_r35_prev_bst_pk_valid[buf_idx] = true;
+
     s_r35_prev_valid[buf_idx] = true;
 
     s_fb_mode[buf_idx] = SCREEN_R35_CLUSTER;
@@ -2422,8 +2505,9 @@ static void draw_circular_analog_gauge_inc(
         canvas.drawString(sensor_short_name(sensor_id), cx, cy - 35);
         canvas.fillRoundRect(cx - 24, cy - 23, 48, 2, 1, active_col);
 
-        canvas.fillCircle(new_px, new_py, 3, UI_COLOR_ACCENT_WARN);
         canvas.fillTriangle(new_tx, new_ty, new_b1x, new_b1y, new_b2x, new_b2y, UI_COLOR_ACCENT_CRIT);
+        canvas.fillCircle(new_px, new_py, 4, UI_COLOR_ACCENT_WARN);
+        canvas.drawCircle(new_px, new_py, 4, 0xFFFF);
 
         draw_7seg_sram_box(cx, cy + 3, num_str, unit_str, dw, dh, active_col, base_col);
         draw_sram_text_box(cx - 54, cy + 33, 108, 18, UI_COLOR_DIAL_FACE,
@@ -2441,11 +2525,11 @@ static void draw_circular_analog_gauge_inc(
             canvas.fillTriangle(pc.tx, pc.ty, pc.b1x, pc.b1y, pc.b2x, pc.b2y, UI_COLOR_DIAL_FACE);
             canvas.drawTriangle(pc.tx, pc.ty, pc.b1x, pc.b1y, pc.b2x, pc.b2y, UI_COLOR_DIAL_FACE);
             if (peak_moved) {
-                canvas.fillCircle(pc.px, pc.py, 4, UI_COLOR_DIAL_FACE);
+                canvas.fillCircle(pc.px, pc.py, 5, UI_COLOR_DIAL_FACE);
             }
             for (int i = 0; i <= 30; i++) {
                 if (fabsf(s_tick_ang[i] - pc.n_ang) < 0.24f ||
-                    (peak_moved && fabsf(s_tick_ang[i] - pc.p_ang) < 0.16f)) {
+                    (peak_moved && fabsf(s_tick_ang[i] - pc.p_ang) < 0.18f)) {
                     draw_tick_idx(i);
                 }
             }
@@ -2458,8 +2542,9 @@ static void draw_circular_analog_gauge_inc(
                     draw_scale_label_idx(t);
                 }
             }
-            canvas.fillCircle(new_px, new_py, 3, UI_COLOR_ACCENT_WARN);
             canvas.fillTriangle(new_tx, new_ty, new_b1x, new_b1y, new_b2x, new_b2y, UI_COLOR_ACCENT_CRIT);
+            canvas.fillCircle(new_px, new_py, 4, UI_COLOR_ACCENT_WARN);
+            canvas.drawCircle(new_px, new_py, 4, 0xFFFF);
         }
 
         if (num_changed) {
@@ -2972,6 +3057,9 @@ void loop() {
                     g_trail_head = 0;
                     xSemaphoreGive(g_state_mutex);
                 }
+                g_peak_reset_flash_ms = (now_ms != 0) ? now_ms : 1U;
+                invalidate_all_fb_caches();
+                r35_invalidate_fb_cache();
             } else {
                 g_lang_ja = !g_lang_ja;
                 invalidate_all_fb_caches();
@@ -3056,7 +3144,12 @@ void loop() {
     }
     last_frame_ms = now_ms;
 
-    copen_meter_state_t snapshot;
+    static copen_meter_state_t snapshot;
+    static bool s_snapshot_init = false;
+    if (!s_snapshot_init) {
+        copen_state_init(&snapshot, true);
+        s_snapshot_init = true;
+    }
     if (xSemaphoreTake(g_state_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
         snapshot = g_meter_state;
         xSemaphoreGive(g_state_mutex);

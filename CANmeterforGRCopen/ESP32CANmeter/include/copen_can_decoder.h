@@ -117,6 +117,7 @@ typedef struct {
     float    peak_lon_g;
     float    peak_torque_nm;
     float    peak_ign_deg;
+    float    peak_batt_v;
     float    peak_slip_kmh;
 
     // 6. Bus Diagnostics, Logger & Mode Flags
@@ -124,12 +125,25 @@ typedef struct {
     uint32_t last_rx_ms;
     uint32_t prev_speed_ms;
     float    prev_speed_kmh;
+    float    spd_win_t[8];
+    float    spd_win_v[8];
+    uint8_t  spd_win_head;
+    uint8_t  spd_win_count;
     bool     has_native_rpm;
     bool     has_native_wheels;
     bool     has_native_g_sensor;
     bool     has_obd_coolant;
     bool     has_obd_oil;
     bool     has_obd_map;
+    bool     has_obd_iat;
+    bool     has_obd_ign;
+    bool     has_obd_batt;
+    bool     has_obd_thr_abs;
+    bool     has_obd_rel_thr;
+    bool     has_obd_pedal_d;
+    bool     has_live_rpm;
+    bool     has_live_speed;
+    bool     has_live_thr;
     bool     sim_mode;
     bool     playback_mode;
     bool     listen_only_mode;
@@ -160,10 +174,31 @@ static inline void copen_state_init(copen_meter_state_t *st, bool start_in_sim) 
     st->peak_coolant_c   = 88.0f;
     st->peak_oil_c       = 94.0f;
     st->peak_iat_c       = 32.0f;
-    st->peak_ign_deg     = 12.0f;
-    st->sim_mode         = start_in_sim;
-    st->playback_mode    = false;
-    st->listen_only_mode = false; // Standard ISO 15765-4 OBD-II polling + CAN listening
+    st->peak_ign_deg      = 12.0f;
+    st->peak_batt_v       = 14.1f;
+    st->sim_mode          = start_in_sim;
+    st->playback_mode     = false;
+    st->listen_only_mode  = false; // Standard ISO 15765-4 OBD-II polling + CAN listening
+}
+
+// Clear all Peak Hold records to unlatched sentinel minimums (used when transitioning from demo -> live CAN)
+static inline void copen_clear_peaks_to_min(copen_meter_state_t *st) {
+    st->peak_rpm          = 0.0f;
+    st->peak_boost_bar    = -1.0f;
+    st->peak_map_kpa      = 0.0f;
+    st->peak_throttle_pct = 0.0f;
+    st->peak_brake_pct    = 0.0f;
+    st->peak_coolant_c    = -40.0f;
+    st->peak_oil_c        = -40.0f;
+    st->peak_iat_c        = -40.0f;
+    st->peak_speed_kmh    = 0.0f;
+    st->peak_steer_deg    = 0.0f;
+    st->peak_lat_g        = 0.0f;
+    st->peak_lon_g        = 0.0f;
+    st->peak_torque_nm    = 0.0f;
+    st->peak_ign_deg      = -64.0f;
+    st->peak_batt_v       = 0.0f;
+    st->peak_slip_kmh     = 0.0f;
 }
 
 static inline void copen_reset_peaks(copen_meter_state_t *st) {
@@ -181,24 +216,40 @@ static inline void copen_reset_peaks(copen_meter_state_t *st) {
     st->peak_lon_g        = fabsf(st->lon_g);
     st->peak_torque_nm    = st->engine_torque_nm;
     st->peak_ign_deg      = st->ign_timing_deg;
+    st->peak_batt_v       = st->battery_v;
     st->peak_slip_kmh     = 0.0f;
 }
 
 static inline void copen_update_peaks(copen_meter_state_t *st) {
     if (st->rpm > st->peak_rpm)                        st->peak_rpm = st->rpm;
-    if (st->boost_bar > st->peak_boost_bar)            st->peak_boost_bar = st->boost_bar;
-    if (st->map_kpa > st->peak_map_kpa)                st->peak_map_kpa = st->map_kpa;
+    if ((st->sim_mode || st->has_obd_map || st->has_native_rpm) && st->boost_bar > st->peak_boost_bar) {
+        st->peak_boost_bar = st->boost_bar;
+    }
+    if ((st->sim_mode || st->has_obd_map || st->has_native_rpm) && st->map_kpa > st->peak_map_kpa) {
+        st->peak_map_kpa = st->map_kpa;
+    }
     if (st->throttle_pct > st->peak_throttle_pct)      st->peak_throttle_pct = st->throttle_pct;
     if (st->brake_pct > st->peak_brake_pct)            st->peak_brake_pct = st->brake_pct;
-    if (st->coolant_c > st->peak_coolant_c)            st->peak_coolant_c = st->coolant_c;
-    if (st->oil_c > st->peak_oil_c)                    st->peak_oil_c = st->oil_c;
-    if (st->iat_c > st->peak_iat_c)                    st->peak_iat_c = st->iat_c;
+    if ((st->sim_mode || st->has_obd_coolant) && st->coolant_c > st->peak_coolant_c) {
+        st->peak_coolant_c = st->coolant_c;
+    }
+    if ((st->sim_mode || st->has_obd_oil || st->has_obd_coolant) && st->oil_c > st->peak_oil_c) {
+        st->peak_oil_c = st->oil_c;
+    }
+    if ((st->sim_mode || st->has_obd_iat) && st->iat_c > st->peak_iat_c) {
+        st->peak_iat_c = st->iat_c;
+    }
     if (st->speed_kmh > st->peak_speed_kmh)            st->peak_speed_kmh = st->speed_kmh;
     if (fabsf(st->steering_deg) > st->peak_steer_deg)  st->peak_steer_deg = fabsf(st->steering_deg);
     if (fabsf(st->lat_g) > st->peak_lat_g)             st->peak_lat_g = fabsf(st->lat_g);
     if (fabsf(st->lon_g) > st->peak_lon_g)             st->peak_lon_g = fabsf(st->lon_g);
     if (st->engine_torque_nm > st->peak_torque_nm)     st->peak_torque_nm = st->engine_torque_nm;
-    if (st->ign_timing_deg > st->peak_ign_deg)         st->peak_ign_deg = st->ign_timing_deg;
+    if ((st->sim_mode || st->has_obd_ign) && st->ign_timing_deg > st->peak_ign_deg) {
+        st->peak_ign_deg = st->ign_timing_deg;
+    }
+    if ((st->sim_mode || st->has_obd_batt) && st->battery_v > st->peak_batt_v) {
+        st->peak_batt_v = st->battery_v;
+    }
 
     float f_max = (st->wheel_fl_kmh > st->wheel_fr_kmh) ? st->wheel_fl_kmh : st->wheel_fr_kmh;
     float r_max = (st->wheel_rl_kmh > st->wheel_rr_kmh) ? st->wheel_rl_kmh : st->wheel_rr_kmh;
@@ -248,20 +299,54 @@ static inline void copen_update_speed_derived(copen_meter_state_t *state, float 
     if (spd_kmh < 0.0f) spd_kmh = 0.0f;
     if (spd_kmh > 250.0f) return;
 
-    if (!state->has_native_g_sensor && state->prev_speed_ms > 0 && now_ms > state->prev_speed_ms) {
-        uint32_t dt_ms = now_ms - state->prev_speed_ms;
-        if (dt_ms >= 8 && dt_ms <= 1000) {
-            float dv_mps = (spd_kmh - state->prev_speed_kmh) / 3.6f;
-            float dt_s   = (float)dt_ms * 0.001f;
-            float inst_g = (dv_mps / dt_s) / 9.80665f;
-            if (inst_g > -1.8f && inst_g < 1.8f) {
-                state->lon_g = state->lon_g * 0.72f + inst_g * 0.28f;
-            }
+    if (!state->has_native_g_sensor) {
+        if (state->prev_speed_ms > 0 && now_ms > state->prev_speed_ms && (now_ms - state->prev_speed_ms) > 1200) {
+            state->spd_win_head  = 0;
+            state->spd_win_count = 0;
         }
+        if (state->prev_speed_ms == 0 || (now_ms > state->prev_speed_ms && (now_ms - state->prev_speed_ms) >= 40)) {
+            state->spd_win_t[state->spd_win_head] = (float)now_ms * 0.001f;
+            state->spd_win_v[state->spd_win_head] = spd_kmh / 3.6f;
+            state->spd_win_head = (uint8_t)((state->spd_win_head + 1) & 0x07);
+            if (state->spd_win_count < 8) state->spd_win_count++;
+
+            if (spd_kmh < 1.0f) {
+                state->lon_g *= 0.5f;
+                if (fabsf(state->lon_g) < 0.02f) state->lon_g = 0.0f;
+            } else if (state->spd_win_count >= 4) {
+                uint8_t n = state->spd_win_count;
+                float sum_t = 0.0f, sum_v = 0.0f;
+                for (uint8_t k = 0; k < n; k++) {
+                    uint8_t idx = (uint8_t)((state->spd_win_head + 8 - n + k) & 0x07);
+                    sum_t += state->spd_win_t[idx];
+                    sum_v += state->spd_win_v[idx];
+                }
+                float mean_t = sum_t / (float)n;
+                float mean_v = sum_v / (float)n;
+                float num = 0.0f, den = 0.0f;
+                for (uint8_t k = 0; k < n; k++) {
+                    uint8_t idx = (uint8_t)((state->spd_win_head + 8 - n + k) & 0x07);
+                    float dt = state->spd_win_t[idx] - mean_t;
+                    float dv = state->spd_win_v[idx] - mean_v;
+                    num += dt * dv;
+                    den += dt * dt;
+                }
+                if (den > 1e-3f) {
+                    float accel_mps2 = num / den;
+                    float inst_g = accel_mps2 / 9.80665f;
+                    if (inst_g < -1.8f) inst_g = -1.8f;
+                    if (inst_g >  1.8f) inst_g =  1.8f;
+                    state->lon_g = state->lon_g * 0.55f + inst_g * 0.45f;
+                }
+            }
+            state->prev_speed_kmh = spd_kmh;
+            state->prev_speed_ms  = now_ms;
+        }
+    } else {
+        state->prev_speed_kmh = spd_kmh;
+        state->prev_speed_ms  = now_ms;
     }
-    state->prev_speed_kmh = spd_kmh;
-    state->prev_speed_ms  = now_ms;
-    state->speed_kmh      = spd_kmh;
+    state->speed_kmh = spd_kmh;
 
     if (!state->has_native_wheels) {
         state->wheel_fl_kmh = spd_kmh;
@@ -338,6 +423,9 @@ static inline void copen_decode_can_frame(
         case COPEN_CAN_ID_ECM_RPM_SPD: {
             if (dlc >= 7) {
                 state->has_native_rpm = true;
+                state->has_live_rpm   = true;
+                state->has_live_speed = true;
+                state->has_live_thr   = true;
                 uint16_t raw_rpm = (uint16_t)((data[0] << 8) | data[1]);
                 float rpm = (float)raw_rpm * 0.25f;
                 if (rpm >= 0.0f && rpm <= 10000.0f) {
@@ -484,13 +572,15 @@ static inline void copen_decode_can_frame(
                 if (!state->has_obd_coolant && data[0] > 0 && data[0] < 0xFE) {
                     float ect = (float)data[0] - 40.0f;
                     if (ect >= -30.0f && ect <= 150.0f) {
-                        state->coolant_c = ect;
+                        state->coolant_c       = ect;
+                        state->has_obd_coolant = true;
                     }
                 }
                 if (dlc >= 2 && !state->has_obd_oil && data[1] >= 40 && data[1] < 0xFE) {
                     float ot = (float)data[1] - 40.0f;
                     if (ot >= 0.0f && ot <= 170.0f) {
-                        state->oil_c = ot;
+                        state->oil_c       = ot;
+                        state->has_obd_oil = true;
                     }
                 } else {
                     copen_update_estimated_oil_and_torque(state);
@@ -505,7 +595,8 @@ static inline void copen_decode_can_frame(
                 uint16_t raw_v = (uint16_t)(((data[1] & 0x0F) << 8) | data[0]);
                 float v = (float)raw_v / 68.0f;
                 if (v >= 9.0f && v <= 17.5f) {
-                    state->battery_v = v;
+                    state->battery_v    = v;
+                    state->has_obd_batt = true;
                 }
             }
             break;
@@ -535,27 +626,35 @@ static inline void copen_decode_can_frame(
 
                     case 0x0C: // Engine RPM (((A*256)+B)/4)
                         if (dlc >= 5) {
-                            state->rpm = (float)((A << 8) | B) * 0.25f;
+                            state->rpm          = (float)((A << 8) | B) * 0.25f;
+                            state->has_live_rpm = true;
                             copen_update_5mt_gear(state);
                         }
                         break;
 
                     case 0x0D: // Vehicle Speed (A km/h)
+                        state->has_live_speed = true;
                         copen_update_speed_derived(state, (float)A, now_ms);
                         copen_update_5mt_gear(state);
                         break;
 
                     case 0x0E: // Ignition Timing Advance (A/2 - 64 deg)
                         state->ign_timing_deg = ((float)A * 0.5f) - 64.0f;
+                        state->has_obd_ign    = true;
                         break;
 
                     case 0x0F: // Intake Air Temperature (A - 40 C)
-                        state->iat_c = (float)A - 40.0f;
+                        state->iat_c       = (float)A - 40.0f;
+                        state->has_obd_iat = true;
                         break;
 
                     case 0x11: // Absolute Throttle Position (A * 100 / 255 %)
-                        state->throttle_pct = ((float)A * 100.0f) / 255.0f;
-                        copen_update_estimated_oil_and_torque(state);
+                        state->has_obd_thr_abs = true;
+                        state->has_live_thr    = true;
+                        if (!state->has_obd_rel_thr) {
+                            state->throttle_pct = ((float)A * 100.0f) / 255.0f;
+                            copen_update_estimated_oil_and_torque(state);
+                        }
                         break;
 
                     case 0x33: // Barometric Pressure (A kPa)
@@ -571,8 +670,25 @@ static inline void copen_decode_can_frame(
                         if (dlc >= 5) {
                             uint16_t mv = (uint16_t)((A << 8) | B);
                             if (mv > 5000 && mv < 20000) {
-                                state->battery_v = (float)mv * 0.001f;
+                                state->battery_v    = (float)mv * 0.001f;
+                                state->has_obd_batt = true;
                             }
+                        }
+                        break;
+
+                    case 0x45: // Relative Throttle Position (A * 100 / 255 %, zero-based 0..100%)
+                        state->has_obd_rel_thr = true;
+                        state->has_live_thr    = true;
+                        state->throttle_pct    = ((float)A * 100.0f) / 255.0f;
+                        copen_update_estimated_oil_and_torque(state);
+                        break;
+
+                    case 0x49: // Accelerator Pedal Position D (A * 100 / 255 %)
+                        state->has_obd_pedal_d = true;
+                        state->has_live_thr    = true;
+                        if (!state->has_obd_rel_thr && !state->has_obd_thr_abs) {
+                            state->throttle_pct = ((float)A * 100.0f) / 255.0f;
+                            copen_update_estimated_oil_and_torque(state);
                         }
                         break;
 
