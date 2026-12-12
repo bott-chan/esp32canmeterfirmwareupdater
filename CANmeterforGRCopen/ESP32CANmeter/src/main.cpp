@@ -303,6 +303,8 @@ static inline void transition_from_sim_to_live(copen_meter_state_t *st) {
         st->has_native_rpm     = false;
         st->has_native_wheels  = false;
         st->has_native_g_sensor = false;
+        st->has_native_lat_g    = false;
+        st->has_native_brake    = false;
         st->has_obd_coolant    = false;
         st->has_obd_oil        = false;
         st->has_obd_map        = false;

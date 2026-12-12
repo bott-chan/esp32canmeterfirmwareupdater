@@ -26,6 +26,12 @@ extern "C" {
 #define COPEN_CAN_ID_STEERING_ANGLE 0x4B1  // 50Hz:  Steering Wheel Angle (B0-B1 signed 0.1 deg)
 #define COPEN_CAN_ID_BODY_STATUS    0x620  // 10Hz:  Body / Alternator / Battery Status
 
+// Verified Real GR Copen LA400A HS-CAN IDs (Toyota/Daihatsu VSC & EPS, 500kbps)
+#define COPEN_CAN_ID_LA400_BRAKE      0x021  // 100Hz: Brake Switch (B0 bit5=0x20) & Pressure/Level (B6 0..255)
+#define COPEN_CAN_ID_LA400_KINEMATICS 0x024  // 100Hz: Toyota KINEMATICS Yaw Rate (B0-B1 10-bit) & Lateral G (B4-B5 10-bit)
+#define COPEN_CAN_ID_LA400_STEER      0x025  // 100Hz: Toyota STEER_ANGLE_SENSOR (B0-B1 12-bit signed * 1.5 deg)
+#define COPEN_CAN_ID_LA400_BRAKE_SW   0x044  //  60Hz: Secondary Brake Switch (B0 bit6=0x40, fallback if 0x021 absent)
+
 // OBD-II / UDS Request & Response IDs (ISO 15765-4 11-bit 500kbps)
 #define COPEN_CAN_ID_OBD_REQ        0x7DF  // Standard OBD-II Functional Broadcast Request
 #define COPEN_CAN_ID_OBD_REQ_ECU    0x7E0  // Standard OBD-II Physical ECU Request
@@ -132,6 +138,8 @@ typedef struct {
     bool     has_native_rpm;
     bool     has_native_wheels;
     bool     has_native_g_sensor;
+    bool     has_native_lat_g;
+    bool     has_native_brake;
     bool     has_obd_coolant;
     bool     has_obd_oil;
     bool     has_obd_map;
@@ -474,7 +482,7 @@ static inline void copen_decode_can_frame(
                 state->wheel_rl_kmh = (rl > 0.0f) ? rl : 0.0f;
                 state->wheel_rr_kmh = (rr > 0.0f) ? rr : 0.0f;
 
-                if (!state->has_native_g_sensor) {
+                if (!state->has_native_g_sensor && !state->has_native_lat_g) {
                     // Copen LA400 track width ~1.310m
                     float v_left_mps  = ((state->wheel_fl_kmh + state->wheel_rl_kmh) * 0.5f) / 3.6f;
                     float v_right_mps = ((state->wheel_fr_kmh + state->wheel_rr_kmh) * 0.5f) / 3.6f;
@@ -485,6 +493,71 @@ static inline void copen_decode_can_frame(
                     if (lat_g_est > -1.8f && lat_g_est < 1.8f) {
                         state->lat_g = state->lat_g * 0.7f + lat_g_est * 0.3f;
                     }
+                }
+            }
+            break;
+        }
+
+        // 0x025: Real GR Copen LA400A Steering Angle Sensor (Toyota STEER_ANGLE_SENSOR, 12-bit signed * 1.5 deg)
+        case COPEN_CAN_ID_LA400_STEER: {
+            if (dlc >= 2) {
+                int16_t raw12 = (int16_t)(((data[0] & 0x0F) << 8) | data[1]);
+                if (raw12 & 0x0800) raw12 -= 4096;
+                float deg = (float)raw12 * 1.5f;
+                if (deg >= -720.0f && deg <= 720.0f) {
+                    state->steering_deg = deg;
+                }
+            }
+            break;
+        }
+
+        // 0x021: Real GR Copen LA400A Primary Brake Switch (B0 bit5=0x20) & Pressure/Level (B6 0..255)
+        case COPEN_CAN_ID_LA400_BRAKE: {
+            if (dlc >= 7) {
+                bool brk_sw = ((data[0] & 0x20) != 0);
+                state->brake_pressed = brk_sw;
+                if (brk_sw) {
+                    float pct = ((float)data[6] * 100.0f) / 255.0f;
+                    if (pct < 20.0f) pct = 20.0f;
+                    if (pct > 100.0f) pct = 100.0f;
+                    state->brake_pct = pct;
+                } else {
+                    state->brake_pct = 0.0f;
+                }
+                state->has_native_brake = true;
+            }
+            break;
+        }
+
+        // 0x044: Real GR Copen LA400A Secondary Brake Switch (B0 bit6=0x40, fallback if 0x021 absent)
+        case COPEN_CAN_ID_LA400_BRAKE_SW: {
+            if (dlc >= 1 && !state->has_native_brake) {
+                bool brk_sw = ((data[0] & 0x40) != 0);
+                state->brake_pressed = brk_sw;
+                state->brake_pct     = brk_sw ? 100.0f : 0.0f;
+            }
+            break;
+        }
+
+        // 0x024: Real GR Copen LA400A Kinematics (Yaw Rate & Lateral G; keeps OLS lon_g active)
+        case COPEN_CAN_ID_LA400_KINEMATICS: {
+            if (dlc >= 6) {
+                // Toyota BO_ 36 KINEMATICS: YAW_RATE 1|10@0+ (0.244, -125 deg/s)
+                uint16_t raw_yaw = (uint16_t)(((data[0] & 0x03) << 8) | data[1]);
+                float yaw_dps = ((float)raw_yaw * 0.244f) - 125.0f;
+                if (yaw_dps >= -150.0f && yaw_dps <= 150.0f) {
+                    if (fabsf(yaw_dps) < 0.5f) yaw_dps = 0.0f;
+                    state->yaw_rate_dps = yaw_dps;
+                }
+
+                // Toyota BO_ 36 KINEMATICS: ACCEL_Y 33|10@0+ (0.03589, -18.375 m/s^2)
+                uint16_t raw_ay = (uint16_t)(((data[4] & 0x03) << 8) | data[5]);
+                float raw_lat_g = (((float)raw_ay * 0.03589f) - 18.375f) / 9.80665f;
+                if (raw_lat_g >= -2.5f && raw_lat_g <= 2.5f) {
+                    if (fabsf(raw_lat_g) < 0.025f) raw_lat_g = 0.0f;
+                    state->lat_g = state->lat_g * 0.6f + raw_lat_g * 0.4f;
+                    if (fabsf(state->lat_g) < 0.015f) state->lat_g = 0.0f;
+                    state->has_native_lat_g = true;
                 }
             }
             break;
